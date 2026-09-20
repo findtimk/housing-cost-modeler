@@ -23,7 +23,7 @@ export function earnersFromInputs(inputs: ScenarioInputs) {
 const BREAK_EVEN_INCOME_CAP = 20_000_000;
 
 /**
- * Find the minimum household income (annual) at which monthly surplus is >= 0
+ * Find the minimum household income (annual) at which monthly surplus meets surplusTarget (default 0)
  * for the given housing cost, holding all other inputs fixed.
  *
  * Net pay is monotonically increasing in income, so binary search converges.
@@ -31,18 +31,21 @@ const BREAK_EVEN_INCOME_CAP = 20_000_000;
  * inputs (matching how grid rows are computed).
  *
  * Returns the break-even income rounded up to the nearest $1,000,
- * 0 if the outflows are covered even with no income, or Infinity if no
+ * 0 if the outflows and target are covered even with no income, or Infinity if no
  * income up to the cap covers them.
  */
 export function computeBreakEvenIncome(
   inputs: ScenarioInputs,
   housingTotalMonthly: number,
+  surplusTarget = 0,
 ): number {
   const fixedMonthly =
     inputs.pre_tax_retirement_monthly +
     inputs.after_tax_retirement_monthly +
     inputs.living_expenses_monthly +
-    housingTotalMonthly;
+    housingTotalMonthly +
+    inputs.other_pre_tax_deductions_annual / 12 +
+    Math.max(0, surplusTarget);
 
   const netPayMonthly = (income: number): number => {
     const [earner1, earner2] = splitIncome(
@@ -116,6 +119,7 @@ export function computeScenario(inputs: ScenarioInputs): ScenarioResult {
   const surplusMonthly =
     netPayMonthly -
     inputs.pre_tax_retirement_monthly -
+    inputs.other_pre_tax_deductions_annual / 12 -
     inputs.after_tax_retirement_monthly -
     inputs.living_expenses_monthly -
     housing.housing_total_monthly;

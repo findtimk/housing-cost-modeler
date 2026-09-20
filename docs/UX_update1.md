@@ -1,3 +1,5 @@
+> Historical design brief. The current workflow and visual hierarchy are documented in PRD.md and VERIFICATION.md.
+
 # UX Design Spec: Home Affordability Modeler Redesign
 
 **Version:** 1.0  

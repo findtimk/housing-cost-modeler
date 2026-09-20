@@ -30,16 +30,16 @@ export function fmtPercentExact(ratio: number): string {
 
 /** Format a rate input as percent string (0.065 → "6.5%"). */
 export function fmtRate(rate: number): string {
-  return `${(rate * 100).toFixed(1)}%`;
+  return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(rate * 100)}%`;
 }
 
 /** Format a dollar amount compactly ($310K / $1.4M). */
 export function fmtCompactCurrency(amount: number): string {
-  if (amount >= 1_000_000) {
-    const millions = amount / 1_000_000;
-    return millions % 1 === 0 ? `$${millions}M` : `$${millions.toFixed(1)}M`;
-  }
-  return `$${Math.round(amount / 1000)}K`;
+  const sign = amount < 0 ? '−' : '';
+  const value = Math.abs(amount);
+  if (value >= 1_000_000) return `${sign}$${Number((value / 1_000_000).toFixed(3))}M`;
+  if (value >= 1_000) return `${sign}$${Number((value / 1_000).toFixed(1))}K`;
+  return `${sign}$${Math.round(value)}`;
 }
 
 /** Format large number with commas. */

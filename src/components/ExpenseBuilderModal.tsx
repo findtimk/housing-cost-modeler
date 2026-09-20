@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
-import { useAppContext } from '../context/AppContext.tsx';
+import { useState } from 'react';
+import { Dialog } from './shared/Dialog.tsx';
+import { useAppContext } from '../context/useAppContext.ts';
 import type {
   ExpenseBucket,
   ExpenseBuilderState,
@@ -66,7 +67,6 @@ function scenarioLabel(id: string): string {
 
 export function ExpenseBuilderModal() {
   const { inputs, setInputs, expenseBuilderOpen, setExpenseBuilderOpen } = useAppContext();
-  const customItemCounter = useRef(0);
   const [selectedBucketId, setSelectedBucketId] = useState('travel');
 
   const builder = inputs.expense_builder ?? createDefaultExpenseBuilder();
@@ -82,7 +82,7 @@ export function ExpenseBuilderModal() {
   const saveBuilder = (nextBuilder: ExpenseBuilderState) => {
     setInputs({
       ...inputs,
-      expense_builder: nextBuilder,
+      expense_builder: { ...nextBuilder, mode: 'categories' },
     });
   };
 
@@ -139,9 +139,8 @@ export function ExpenseBuilderModal() {
   };
 
   const addCustomItem = (bucketId: string) => {
-    customItemCounter.current += 1;
     const newItem: ExpenseLineItem = {
-      id: `custom_${customItemCounter.current}`,
+      id: `custom_${crypto.randomUUID()}`,
       label: 'New item',
       amount_monthly: 0,
       enabled: true,
@@ -175,8 +174,8 @@ export function ExpenseBuilderModal() {
   if (!expenseBuilderOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-navy/25 p-4">
-      <section className="w-full max-w-4xl h-[min(760px,calc(100vh-2rem))] bg-surface-warm rounded-xl shadow-xl border border-border-subtle overflow-hidden flex flex-col">
+    <Dialog label="Build living expenses" className="expense-dialog" onClose={() => setExpenseBuilderOpen(false)}>
+      <section className="w-full max-w-4xl h-[min(760px,calc(100dvh-2rem))] bg-surface-warm rounded-xl shadow-xl border border-border-subtle overflow-hidden flex flex-col">
         <div className="bg-brand-navy px-5 py-3 flex items-center justify-between shrink-0">
           <div>
             <h2 className="font-semibold text-base text-white">Build Living Expenses</h2>
@@ -211,7 +210,7 @@ export function ExpenseBuilderModal() {
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="rounded-lg bg-surface-warm border border-border-subtle px-3 py-2">
-                <div className="text-text-muted">Actual run-rate</div>
+                <div className="text-text-muted">Base lifestyle plan</div>
                 <div className="text-sm font-bold text-text-primary tabular-nums">
                   {fmtCurrency(summary.actualTotal)}
                 </div>
@@ -245,7 +244,7 @@ export function ExpenseBuilderModal() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-[280px_1fr] min-h-0 flex-1">
+        <div className="expense-workspace">
           <div className="border-r border-border-subtle bg-white p-3 overflow-y-auto">
             <div className="space-y-1">
               {activeScenario.buckets.map((bucketForRender) => {
@@ -320,6 +319,7 @@ export function ExpenseBuilderModal() {
                       />
                       {expenseItem.is_custom ? (
                         <input
+                          aria-label="Expense name"
                           value={expenseItem.label}
                           onChange={(e) =>
                             updateItemLabel(
@@ -337,6 +337,7 @@ export function ExpenseBuilderModal() {
                       )}
                       <div className="flex items-center gap-2">
                         <FormattedNumberInput
+                          aria-label={`${expenseItem.label} monthly amount`}
                           value={expenseItem.amount_monthly}
                           onChange={(value) =>
                             updateItemAmount(
@@ -377,6 +378,6 @@ export function ExpenseBuilderModal() {
           </div>
         </div>
       </section>
-    </div>
+    </Dialog>
   );
 }

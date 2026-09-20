@@ -3,6 +3,7 @@ import { computeAllTaxes } from './taxEngine.ts';
 import { computeHousingCosts } from './housingEngine.ts';
 import { splitIncome } from './incomeSplit.ts';
 import { computeBreakEvenIncome } from './cashflowEngine.ts';
+import { validateGridConfig } from './planningEngine.ts';
 
 /** Generate an array of values from min to max (inclusive) by step. */
 function range(min: number, max: number, step: number): number[] {
@@ -22,6 +23,8 @@ export function computeGrid(
   baseInputs: ScenarioInputs,
   config: GridConfig,
 ): GridResult {
+  const error = validateGridConfig(config);
+  if (error) throw new Error(error);
   const incomes = range(config.income_min, config.income_max, config.income_step);
   const prices = range(config.price_min, config.price_max, config.price_step);
 
@@ -85,6 +88,7 @@ export function computeGrid(
       const surplusMonthly =
         netPayMonthly -
         baseInputs.pre_tax_retirement_monthly -
+        baseInputs.other_pre_tax_deductions_annual / 12 -
         baseInputs.after_tax_retirement_monthly -
         baseInputs.living_expenses_monthly -
         housing.housing_total_monthly;

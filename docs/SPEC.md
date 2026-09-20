@@ -1,6 +1,6 @@
-# Home Affordability Modeler — SPEC (v2)
+# Home Affordability Modeler — SPEC (v3 planning workflow)
 
-**Last updated:** 2026-07-13
+**Last updated:** 2026-09-19
 
 This spec defines the **exact formulas**, **constants**, **rounding rules**, and **golden test cases** for v2 (per-earner wages, WA payroll programs, dual ratios).
 
@@ -15,7 +15,7 @@ This spec defines the **exact formulas**, **constants**, **rounding rules**, and
 - Uses **standard deduction** only (no itemization).
 - Does not model tax credits, AMT, RSU withholding, bonus timing, deductions beyond pre-tax retirement.
 - No PMI. The UI warns when down payment < 20% that costs are understated.
-- The income×price grid keeps a **single-earner tax approximation** (one SS/PFML cap on the whole cell income); the scenario detail view splits income across earners proportionally to the input-panel wages and is slightly more accurate.
+- The income×price grid and scenario detail both split hypothetical income proportionally to the explicit baseline wages. Both apply per-earner payroll caps.
 
 ---
 
@@ -32,7 +32,7 @@ This spec defines the **exact formulas**, **constants**, **rounding rules**, and
 - `after_tax_retirement_monthly`: number (USD / month)
 - `living_expenses_monthly`: number (USD / month). Can be entered manually or derived from the active expense-builder scenario.
 - `expense_builder` (optional): category-based non-housing expense plan state. Existing saved inputs without this object remain in manual mode.
-- `other_pre_tax_deductions_annual` (optional): number (USD / year, default 0)
+- `other_pre_tax_deductions_annual`: cash payroll deductions excluding retirement (USD / year, default 0). Reduces federal/state taxable income and available cash; payroll taxes continue to use gross wages.
 - `state_effective_rate_override` (optional): number (0–1). If present, overrides state lookup.
 
 ### 2.2 Home / mortgage inputs
@@ -172,11 +172,11 @@ Monthly principal+interest:
 - `net_pay_monthly = gross_monthly - taxes_monthly`
 
 ### 6.2 Monthly surplus (primary metric)
-- `surplus_monthly = net_pay_monthly - pre_tax_retirement_monthly - after_tax_retirement_monthly - living_expenses_monthly - housing_total_monthly`
+- `surplus_monthly = net_pay_monthly - pre_tax_retirement_monthly - other_pre_tax_deductions_annual / 12 - after_tax_retirement_monthly - living_expenses_monthly - housing_total_monthly`
 
 (Pre-tax retirement is subtracted here because `net_pay = gross - taxes` still contains those dollars; they are committed to savings, not spendable. This formula corrects an omission in SPEC v1, which the implementation and golden values always included.)
 
-Equivalently: `surplus = gross − taxes − pre-tax retirement − after-tax savings − living expenses − housing total`.
+Equivalently: `surplus = gross − taxes − pre-tax retirement − other cash payroll deductions − after-tax savings − living expenses − housing total`.
 
 ### 6.3 Ratios (display metrics)
 - `pitia_ratio = pitia_monthly / gross_monthly` — comparable to lender front-end guidelines (the common 28% rule of thumb applies to this number)
@@ -193,7 +193,7 @@ Default current category plan:
 
 | Bucket | Monthly Default |
 |---|---:|
-| Travel | $2,000 |
+| Travel | $1,050 |
 | Food | $1,225 |
 | Transportation | $1,100 |
 | Home & utilities | $250 |
@@ -215,9 +215,9 @@ Default child/family add-on:
 
 Default totals:
 
-- `Current`: $5,550/mo
+- `Current`: $4,600/mo
 - Child/family add-on: $4,600/mo
-- `With child`: $10,150/mo
+- `With child`: $9,200/mo
 
 Builder rules:
 
@@ -394,5 +394,40 @@ Known accuracy gaps (accepted):
 - Does not model itemization, credits, AMT, RSU/bonus timing, retirement plan limits, or benefit deductions beyond entered pre-tax amount.
 - Treats all income as wages for payroll taxes (may overestimate payroll tax if some income is not subject to FICA).
 - No PMI: scenarios below 20% down understate true costs (UI warns).
-- The grid view uses a single-earner tax approximation per cell; the detail view is per-earner.
+- The grid varies combined income at the baseline earner proportions; a change in which earner works requires changing the baseline wages.
 - State income tax is a flat effective rate, not brackets.
+
+
+## 11) Budget solver and purchase cash (September 2026)
+
+`surplus_threshold` is the single monthly-cushion source shared by every view. Fresh plans use $2,000; previously saved values, including $0, are retained.
+
+- `spendable = gross_monthly - taxes_monthly - pre_tax_retirement_monthly - other_pre_tax_deductions_annual / 12`
+- `housing_allowance = spendable - living_expenses_monthly - after_tax_retirement_monthly - surplus_threshold`
+- `cost_per_dollar` is the housing engine's monthly cost for a $1 home at the same rates, down payment, and term, with HOA set to zero.
+- `monthly_price_ceiling = max(0, (housing_allowance - hoa_monthly) / cost_per_dollar)`
+
+If fixed obligations already exceed the allowance, capacity is zero. If there are no price-dependent costs and fixed obligations fit, monthly capacity is unbounded; the UI states that there is no modeled limit.
+
+The optional `PurchasePlan` persists separately:
+
+- `enabled`, default false
+- `available_cash`, default 0
+- `closing_cost_pct`, default 0.02 (editable estimate, fraction of purchase price)
+- `setup_cost`, default 0
+- `retained_reserves`, default 0
+
+When enabled:
+
+- `cash_room = available_cash - setup_cost - retained_reserves`
+- `cash_price_ceiling = max(0, cash_room / (down_payment_pct + closing_cost_pct))`
+- `effective_price_ceiling = min(monthly_price_ceiling, cash_price_ceiling)`
+- `cash_required = home_price * (down_payment_pct + closing_cost_pct) + setup_cost + retained_reserves`
+
+Negative cash room produces zero capacity. Zero price-dependent cash cost produces unbounded cash capacity only if fixed costs fit. Disabled cash checks return unknown feasibility, never a passing cash verdict. The displayed ceiling is rounded down to $1,000; calculations keep full precision.
+
+`computeBreakEvenIncome(inputs, housing, target = 0)` finds the lowest modeled annual income covering all fixed commitments, other cash payroll deductions, and the supplied monthly target. It keeps the baseline earner proportions, caps the search at $20M, and rounds up to $1,000. The grid footer calls the zero-target form; the breakdown separately calls the cushion-preserving form.
+
+Grid ranges have positive whole-dollar steps, nonnegative minima, ordered bounds, and at most 31 rows and 31 columns. Centering uses $25K income and $50K price steps aligned to the baseline, including when baseline income or price is small. Distinct price columns retain distinct labels (for example $1.3M and $1.35M).
+
+Golden cases above remain unchanged because their other payroll deductions are zero. Regression coverage includes nonzero payroll deductions across scenario, grid, and target-income solver.

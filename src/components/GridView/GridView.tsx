@@ -1,369 +1,52 @@
 import { useMemo, useState } from 'react';
-import type { CSSProperties } from 'react';
-import { useAppContext } from '../../context/AppContext.tsx';
+import { useAppContext } from '../../context/useAppContext.ts';
 import { computeGrid } from '../../engine/gridEngine.ts';
-import { computeHousingCosts } from '../../engine/housingEngine.ts';
-import type { GridCell } from '../../engine/types.ts';
-import {
-  fmtCompactCurrency,
-  fmtCurrency,
-  fmtNumber,
-  fmtPercent,
-} from '../shared/formatters.ts';
+import { gridAroundBaseline } from '../../engine/planningEngine.ts';
+import { fmtCompactCurrency, fmtCurrency, fmtPercent } from '../shared/formatters.ts';
 import { GridConfigModal } from './GridConfigModal.tsx';
-import { Cog6ToothIcon } from '@heroicons/react/24/outline';
+import { AdjustmentsHorizontalIcon, ViewfinderCircleIcon } from '@heroicons/react/24/outline';
 
-type GridMetric = 'surplus' | 'pitia' | 'all_in';
-
-const GRID_METRICS: { id: GridMetric; label: string }[] = [
-  { id: 'surplus', label: 'Surplus' },
-  { id: 'pitia', label: 'PITIA' },
-  { id: 'all_in', label: 'All-in' },
-];
-
-const COLORS = {
-  tealText: '#0f766e',
-  tealSoft: '#ecfdf5',
-  tealStrong: '#99f6e4',
-  amberText: '#d97706',
-  amberSoft: '#fef3c7',
-  amberStrong: '#fde68a',
-  roseText: '#e11d48',
-  roseSoft: '#fff1f2',
-  roseStrong: '#fecdd3',
-};
-
-function clamp(value: number): number {
-  return Math.min(1, Math.max(0, value));
-}
-
-function hexToRgb(hex: string): [number, number, number] {
-  const value = hex.replace('#', '');
-  return [
-    Number.parseInt(value.slice(0, 2), 16),
-    Number.parseInt(value.slice(2, 4), 16),
-    Number.parseInt(value.slice(4, 6), 16),
-  ];
-}
-
-function rgbToHex([r, g, b]: [number, number, number]): string {
-  return `#${[r, g, b]
-    .map((channel) => Math.round(channel).toString(16).padStart(2, '0'))
-    .join('')}`;
-}
-
-function mixColor(from: string, to: string, amount: number): string {
-  const start = hexToRgb(from);
-  const end = hexToRgb(to);
-  const t = clamp(amount);
-  return rgbToHex([
-    start[0] + (end[0] - start[0]) * t,
-    start[1] + (end[1] - start[1]) * t,
-    start[2] + (end[2] - start[2]) * t,
-  ]);
-}
-
-/**
- * Fixed color anchor: cells reach full teal/rose at ±this monthly surplus,
- * so the same surplus gets the same color regardless of grid range.
- */
-const SURPLUS_SCALE_REF = 5_000;
-
-const DIVERGING = {
-  neutral: '#fafaf9',
-  teal: '#5eead4',
-  rose: '#fda4af',
-  ink: '#334155',
-};
-
-function getSurplusStyle(surplus: number, threshold: number) {
-  const intensity = clamp(Math.abs(surplus) / SURPLUS_SCALE_REF);
-  const backgroundColor =
-    surplus >= 0
-      ? mixColor(DIVERGING.neutral, DIVERGING.teal, intensity)
-      : mixColor(DIVERGING.neutral, DIVERGING.rose, intensity);
-
-  const style: CSSProperties = { backgroundColor, color: DIVERGING.ink };
-  if (threshold > 0 && surplus >= 0 && surplus < threshold) {
-    style.boxShadow = `inset 0 -3px 0 0 ${COLORS.amberText}`;
-  }
-  return style;
-}
-
-function getRatioStyle(ratio: number) {
-  if (ratio <= 0.28) {
-    return {
-      backgroundColor: mixColor(COLORS.tealStrong, COLORS.tealSoft, ratio / 0.28),
-      color: COLORS.tealText,
-    };
-  }
-
-  if (ratio <= 0.36) {
-    return {
-      backgroundColor: mixColor(COLORS.amberSoft, COLORS.amberStrong, (ratio - 0.28) / 0.08),
-      color: COLORS.amberText,
-    };
-  }
-
-  return {
-    backgroundColor: mixColor(COLORS.roseSoft, COLORS.roseStrong, (ratio - 0.36) / 0.14),
-    color: COLORS.roseText,
-  };
-}
-
-function getMetricValue(cell: GridCell, metric: GridMetric): number {
-  if (metric === 'pitia') return cell.pitia_ratio;
-  if (metric === 'all_in') return cell.all_in_ratio;
-  return cell.surplus_monthly;
-}
-
-function getCellStyle(cell: GridCell, metric: GridMetric, threshold: number) {
-  if (metric === 'surplus') {
-    return getSurplusStyle(cell.surplus_monthly, threshold);
-  }
-
-  return getRatioStyle(getMetricValue(cell, metric));
-}
-
-function formatCellValue(cell: GridCell, metric: GridMetric): string {
-  if (metric === 'surplus') return fmtCurrency(cell.surplus_monthly);
-  return fmtPercent(getMetricValue(cell, metric));
-}
-
-function formatSecondaryValue(cell: GridCell, metric: GridMetric): string {
-  if (metric === 'surplus') return `${fmtPercent(cell.pitia_ratio)} PITIA`;
-  return fmtCurrency(cell.surplus_monthly);
-}
-
+type Metric = 'surplus' | 'pitia' | 'all_in';
 export function GridView() {
-  const { inputs, gridConfig, selectCell, toggleGridConfig } = useAppContext();
-  const [hoveredCell, setHoveredCell] = useState<{ row: number; col: number } | null>(null);
-  const [metric, setMetric] = useState<GridMetric>('surplus');
-
-  const grid = useMemo(
-    () => computeGrid(inputs, gridConfig),
-    [inputs, gridConfig],
-  );
-
-  // Marginal housing cost of one price step — exact and constant because
-  // every price-driven cost (P&I, tax, insurance, maintenance) is linear in price.
-  const marginalCostPerStep = useMemo(
-    () =>
-      computeHousingCosts(
-        gridConfig.price_step,
-        inputs.down_payment_pct,
-        inputs.apr,
-        inputs.term_years,
-        inputs.property_tax_rate_annual,
-        inputs.insurance_rate_annual,
-        inputs.maintenance_rate_annual,
-        0,
-      ).housing_total_monthly,
-    [inputs, gridConfig.price_step],
-  );
-
-  const currentHouseholdIncome =
-    inputs.earner1_wages_annual + inputs.earner2_wages_annual;
-
-  return (
-    <div className="h-full min-h-0 flex flex-col gap-3">
-      <div className="bg-white border border-border-subtle rounded-xl px-4 py-3 shadow-sm shrink-0">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-text-secondary leading-snug min-w-[260px] flex-1">
-            <strong className="text-brand-navy font-semibold">Find your comfort zone</strong>
-            {' '}— each +{fmtCompactCurrency(gridConfig.price_step)} of price costs{' '}
-            <strong className="text-brand-navy font-semibold">
-              ≈ {fmtCurrency(marginalCostPerStep)}/mo
-            </strong>.
-          </p>
-          <div className="inline-flex bg-surface-warm rounded-xl p-1 border border-border-subtle">
-          {GRID_METRICS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`px-4 py-2 text-sm font-medium rounded-lg transition-all ${
-                metric === item.id
-                  ? 'bg-brand-navy text-white shadow-sm'
-                  : 'text-text-secondary hover:text-text-primary hover:bg-surface-warm'
-              }`}
-              onClick={() => setMetric(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="text-xs text-text-muted whitespace-nowrap">
-              {metric === 'surplus'
-                ? `Target: ${fmtCurrency(gridConfig.surplus_threshold)}/mo`
-                : 'Green <= 28% PITIA guideline'}
-            </div>
-            <button
-              onClick={toggleGridConfig}
-              className="p-2 rounded-lg hover:bg-surface-warm text-text-secondary hover:text-brand-navy transition-colors shrink-0"
-              title="Grid Settings"
-            >
-              <Cog6ToothIcon className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
+  const { inputs, gridConfig, selectCell, setGridConfig, toggleGridConfig } = useAppContext();
+  const [metric, setMetric] = useState<Metric>('surplus');
+  const [focus, setFocus] = useState([0, 0]);
+  const grid = useMemo(() => computeGrid(inputs, gridConfig), [inputs, gridConfig]);
+  const income = inputs.earner1_wages_annual + inputs.earner2_wages_annual;
+  const target = gridConfig.surplus_threshold;
+  const baselineVisible = grid.incomes.includes(income) && grid.prices.includes(inputs.home_price);
+  return <div className="view-stack">
+    <div className="view-heading"><div><p className="eyebrow">See the tradeoffs</p><h1>Income meets home price</h1><p>Each cell keeps your lifestyle and savings commitments fixed.</p></div></div>
+    <div className="explore-toolbar card"><div><span className="quiet-label">Your baseline</span><strong>{fmtCurrency(income)} income · {fmtCurrency(inputs.home_price)} home</strong><span className="field-help">Monthly cushion: {fmtCurrency(target)} · {baselineVisible ? 'Outlined in the grid' : 'Use Center on my plan to include it'}</span></div><div className="button-row"><button className="button small" onClick={() => { setGridConfig(gridAroundBaseline(inputs, target)); setFocus([0, 0]); }}><ViewfinderCircleIcon />Center on my plan</button><button className="button small" onClick={toggleGridConfig}><AdjustmentsHorizontalIcon />Grid range</button></div></div>
+    <section className="card grid-card" aria-label="Income and home price comparison">
+      <div className="grid-card-heading"><div><h2>{metric === 'surplus' ? 'Money left each month' : metric === 'pitia' ? 'Mortgage, tax, insurance & HOA / gross income' : 'All ownership costs / gross income'}</h2><p>{metric === 'surplus' ? 'After taxes, payroll deductions, savings, living costs, and housing.' : 'Ratios are reference values. Your budget is evaluated against the monthly cushion.'}</p></div><label className="metric-select">Show<select value={metric} onChange={e => setMetric(e.target.value as Metric)}><option value="surplus">Monthly surplus</option><option value="pitia">PITIA ratio</option><option value="all_in">All-in ratio</option></select></label></div>
+      <div className="grid-scroll" tabIndex={0} aria-label="Scrollable comparison table">
+        <table className="affordability-grid"><caption className="sr-only">Annual household income by home price. Use arrow keys between cells and Enter for a breakdown.</caption>
+          <thead><tr><th scope="col" className="axis-label">Annual income<span>Home price →</span></th>{grid.prices.map(price => <th key={price} scope="col" title={fmtCurrency(price)}>{gridConfig.price_step >= 1000 ? fmtCompactCurrency(price) : fmtCurrency(price)}</th>)}</tr></thead>
+          <tbody>{grid.incomes.map((rowIncome, i) => <tr key={rowIncome}><th scope="row" className={rowIncome === income ? 'baseline-axis' : ''}>{gridConfig.income_step >= 1000 ? fmtCompactCurrency(rowIncome) : fmtCurrency(rowIncome)}{rowIncome === income && <span>Your income</span>}</th>{grid.cells[i].map((cell, j) => {
+            const current = cell.income === income && cell.price === inputs.home_price;
+            const state = cell.surplus_monthly < 0 ? 'deficit' : cell.surplus_monthly < target ? 'below' : 'above';
+            const value = metric === 'surplus' ? fmtCurrency(cell.surplus_monthly) : cell.income <= 0 ? '—' : fmtPercent(metric === 'pitia' ? cell.pitia_ratio : cell.all_in_ratio);
+            return <td key={cell.price} className={metric === 'surplus' ? `cell-${state}` : 'cell-neutral'}><button
+              data-row={i} data-col={j} tabIndex={focus[0] === i && focus[1] === j ? 0 : -1}
+              className={current ? 'current-cell' : ''} aria-label={`${fmtCurrency(cell.income)} income, ${fmtCurrency(cell.price)} home: ${fmtCurrency(cell.surplus_monthly)} monthly surplus, ${state === 'above' ? 'cushion preserved' : state === 'below' ? 'below cushion' : 'monthly deficit'}${current ? ', your baseline' : ''}`}
+              onFocus={() => setFocus([i, j])} onClick={() => selectCell(cell.income, cell.price)}
+              onKeyDown={event => {
+                let row = i, col = j;
+                if (event.key === 'ArrowUp') row--; else if (event.key === 'ArrowDown') row++;
+                else if (event.key === 'ArrowLeft') col--; else if (event.key === 'ArrowRight') col++;
+                else if (event.key === 'Home') col = 0; else if (event.key === 'End') col = grid.prices.length - 1; else return;
+                event.preventDefault(); row = Math.max(0, Math.min(grid.incomes.length - 1, row)); col = Math.max(0, Math.min(grid.prices.length - 1, col));
+                event.currentTarget.closest('table')?.querySelector<HTMLButtonElement>(`button[data-row="${row}"][data-col="${col}"]`)?.focus();
+              }}><strong>{value}</strong><span>{current ? 'Your plan' : metric !== 'surplus' ? fmtCurrency(cell.surplus_monthly) + ' left' : state === 'above' ? 'Cushion kept' : state === 'below' ? 'Below cushion' : 'Deficit'}</span></button></td>;
+          })}</tr>)}</tbody>
+          <tfoot><tr><th scope="row">Break-even income<span>$0 left each month</span></th>{grid.break_even_incomes.map((floor, j) => <td key={grid.prices[j]}>{Number.isFinite(floor) ? fmtCompactCurrency(floor) : 'Not reached'}</td>)}</tr></tfoot>
+        </table>
       </div>
-
-      {/* Grid Table */}
-      <div className="bg-white rounded-xl border border-border-subtle shadow-sm overflow-hidden shrink-0">
-        <div className="overflow-x-auto">
-          <table className="text-sm border-collapse w-full">
-            <thead>
-              <tr>
-                <th className="px-4 py-2 text-left bg-surface-sidebar text-xs font-semibold uppercase text-text-secondary sticky left-0 top-0 z-30 border-b border-r border-border-subtle">
-                  Income \ Price
-                </th>
-                {grid.prices.map((price, j) => (
-                  <th
-                    key={price}
-                    className={`px-4 py-2 text-right bg-surface-sidebar text-xs font-semibold text-text-secondary whitespace-nowrap border-b border-border-subtle sticky top-0 z-20 ${
-                      hoveredCell?.col === j ? 'bg-brand-navy/[0.03]' : ''
-                    }`}
-                  >
-                    ${fmtNumber(price)}
-                  </th>
-                ))}
-              </tr>
-              <tr>
-                <th className="px-4 py-1.5 text-left bg-surface-sidebar text-[10px] font-semibold uppercase tracking-wider text-text-muted sticky left-0 z-30 border-b border-r border-border-subtle">
-                  Works down to
-                </th>
-                {grid.break_even_incomes.map((breakEven, j) => (
-                  <th
-                    key={grid.prices[j]}
-                    className={`px-4 py-1.5 text-right bg-surface-sidebar text-[11px] font-medium text-text-muted whitespace-nowrap border-b border-border-subtle ${
-                      hoveredCell?.col === j ? 'bg-brand-navy/[0.03]' : ''
-                    }`}
-                    title={`Minimum household income where surplus stays ≥ $0 at this price`}
-                  >
-                    {Number.isFinite(breakEven) ? (
-                      <>
-                        {fmtCompactCurrency(breakEven)}
-                        {currentHouseholdIncome > 0 && (
-                          <span className="ml-1 opacity-70">
-                            ({breakEven <= currentHouseholdIncome ? '−' : '+'}
-                            {Math.abs(
-                              Math.round(
-                                ((breakEven - currentHouseholdIncome) /
-                                  currentHouseholdIncome) *
-                                  100,
-                              ),
-                            )}
-                            %)
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {grid.incomes.map((income, i) => (
-                <tr key={income}>
-                  <td className={`px-4 py-2 font-semibold bg-surface-sidebar text-sm text-brand-navy whitespace-nowrap sticky left-0 z-10 border-r border-border-subtle ${
-                    hoveredCell?.row === i ? 'bg-brand-navy/[0.03]' : ''
-                  }`}>
-                    ${fmtNumber(income)}
-                  </td>
-                  {grid.cells[i].map((cell, j) => {
-                    const isHovered = hoveredCell?.row === i && hoveredCell?.col === j;
-                    const isInHoveredRow = hoveredCell?.row === i;
-                    const isInHoveredCol = hoveredCell?.col === j;
-                    const cellStyle = getCellStyle(
-                      cell,
-                      metric,
-                      gridConfig.surplus_threshold,
-                    );
-
-                    return (
-                      <td
-                        key={grid.prices[j]}
-                        className={`px-4 py-2 text-right font-semibold tabular-nums cursor-pointer transition-all duration-150 ${
-                          isHovered ? 'ring-2 ring-brand-navy/20 ring-inset z-10 relative' : ''
-                        } ${
-                          (isInHoveredRow || isInHoveredCol) && !isHovered ? 'brightness-95' : ''
-                        }`}
-                        style={cellStyle}
-                        onClick={() => selectCell(cell.income, cell.price)}
-                        onMouseEnter={() => setHoveredCell({ row: i, col: j })}
-                        onMouseLeave={() => setHoveredCell(null)}
-                        title={`Income: $${fmtNumber(income)}, Price: $${fmtNumber(grid.prices[j])}\nSurplus: ${fmtCurrency(cell.surplus_monthly)}/mo\nPITIA: ${fmtPercent(cell.pitia_ratio)}\nAll-in: ${fmtPercent(cell.all_in_ratio)}`}
-                      >
-                        <div>{formatCellValue(cell, metric)}</div>
-                        <div className="hidden xl:block text-[10px] font-medium opacity-70">
-                          {formatSecondaryValue(cell, metric)}
-                        </div>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Legend */}
-      <div className="px-2 max-w-xl shrink-0">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-medium text-brand-teal-dark">
-            {metric === 'surplus' ? 'More cushion' : 'Lower ratio'}
-          </span>
-          <div
-            className="h-2 flex-1 rounded-full"
-            style={{
-              background:
-                metric === 'surplus'
-                  ? `linear-gradient(to right, ${DIVERGING.teal}, ${DIVERGING.neutral}, ${DIVERGING.rose})`
-                  : 'linear-gradient(to right, #99f6e4, #ecfdf5, #fef3c7, #fde68a, #fff1f2, #fecdd3)',
-            }}
-          />
-          <span className="text-xs font-medium text-brand-rose">
-            {metric === 'surplus' ? 'Over budget' : 'Higher ratio'}
-          </span>
-        </div>
-        <div className="flex justify-between text-[11px] text-text-muted mt-1">
-          {metric === 'surplus' ? (
-            <>
-              <span>+{fmtCompactCurrency(SURPLUS_SCALE_REF)}/mo or more</span>
-              <span>$0/mo</span>
-              <span>−{fmtCompactCurrency(SURPLUS_SCALE_REF)}/mo or less</span>
-            </>
-          ) : (
-            <>
-              <span>28%</span>
-              <span>36%</span>
-              <span>Stretched</span>
-            </>
-          )}
-        </div>
-        {metric === 'surplus' && gridConfig.surplus_threshold > 0 && (
-          <div className="flex items-center gap-2 text-[11px] text-text-muted mt-1">
-            <span
-              className="inline-block w-4 h-1 rounded-sm"
-              style={{ backgroundColor: COLORS.amberText }}
-            />
-            <span>
-              underline = positive but below your{' '}
-              {fmtCurrency(gridConfig.surplus_threshold)}/mo target
-            </span>
-          </div>
-        )}
-      </div>
-      <p className="text-xs text-text-muted italic px-2 shrink-0">
-        Click any cell for full breakdown. Income rows are household income;
-        the grid applies your income profile split for per-earner payroll taxes.
-      </p>
-
-      <GridConfigModal />
-    </div>
-  );
+      {metric === 'surplus' && <div className="grid-legend"><span><i className="legend-above" />Cushion preserved</span><span><i className="legend-below" />Positive, below cushion</span><span><i className="legend-deficit" />Monthly deficit</span></div>}
+    </section>
+    <p className="footnote">Select a cell for the full breakdown. Income changes keep your current earner proportions. The break-even row covers expenses and savings with $0 left; it does not preserve your cushion. Purchase cash is checked in Your budget and Breakdown.</p>
+    {inputs.down_payment_pct < 0.2 && <div className="notice">These results exclude mortgage insurance. Below 20% down, allow for that additional cost.</div>}
+    <GridConfigModal />
+  </div>;
 }

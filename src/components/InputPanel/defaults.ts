@@ -1,4 +1,4 @@
-import type { ScenarioInputs } from '../../engine/types.ts';
+import type { ExpenseBuilderState, ScenarioInputs } from '../../engine/types.ts';
 import {
   createDefaultExpenseBuilder,
   ensureExpenseBuilder,
@@ -37,6 +37,21 @@ export function createDefaultInputs(): ScenarioInputs {
   });
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isExpenseBuilder(value: unknown): value is ExpenseBuilderState {
+  return isRecord(value) && (value.mode === 'manual' || value.mode === 'categories') &&
+    Array.isArray(value.scenarios) && value.scenarios.length > 0 && value.scenarios.every(scenario =>
+      isRecord(scenario) && typeof scenario.id === 'string' && typeof scenario.label === 'string' &&
+      Array.isArray(scenario.buckets) && scenario.buckets.length > 0 && scenario.buckets.every(bucket =>
+        isRecord(bucket) && typeof bucket.id === 'string' && typeof bucket.label === 'string' &&
+        Array.isArray(bucket.items) && bucket.items.every(item => isRecord(item) &&
+          typeof item.id === 'string' && typeof item.label === 'string' && typeof item.enabled === 'boolean' &&
+          typeof item.amount_monthly === 'number' && Number.isFinite(item.amount_monthly) && item.amount_monthly >= 0)));
+}
+
 /**
  * Merge saved (possibly legacy) inputs with defaults.
  * Legacy blobs stored a single combined `hhi_annual`; map it to earner 1
@@ -45,7 +60,8 @@ export function createDefaultInputs(): ScenarioInputs {
 export function migrateInputs(saved: unknown): ScenarioInputs {
   const savedObj =
     saved && typeof saved === 'object' ? (saved as Record<string, unknown>) : {};
-  const merged = { ...createDefaultInputs(), ...savedObj } as ScenarioInputs &
+  const defaults = createDefaultInputs();
+  const merged = { ...defaults, ...savedObj } as ScenarioInputs &
     Record<string, unknown>;
 
   if (
@@ -57,7 +73,27 @@ export function migrateInputs(saved: unknown): ScenarioInputs {
   }
   delete merged.hhi_annual;
 
-  return ensureExpenseBuilder(merged as ScenarioInputs, savedObj.expense_builder === undefined);
+  // Repair invalid stored scalars without replacing valid user-entered assumptions.
+  for (const [key, fallback] of Object.entries(defaults)) {
+    if (typeof fallback === 'number') {
+      const value = merged[key];
+      merged[key] = typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : fallback;
+    }
+    if (typeof fallback === 'boolean' && typeof merged[key] !== 'boolean') merged[key] = fallback;
+  }
+  for (const key of ['down_payment_pct', 'apr', 'property_tax_rate_annual', 'insurance_rate_annual', 'maintenance_rate_annual'] as const) {
+    merged[key] = Math.min(1, merged[key]);
+  }
+  merged.term_years = Math.max(1, Math.min(50, Math.round(merged.term_years)));
+  if (merged.filing_status !== 'MFJ' && merged.filing_status !== 'SINGLE') merged.filing_status = 'MFJ';
+  if (typeof merged.state !== 'string') merged.state = 'WA';
+  if (typeof merged.state_effective_rate_override !== 'number' || !Number.isFinite(merged.state_effective_rate_override)) {
+    delete merged.state_effective_rate_override;
+  } else merged.state_effective_rate_override = Math.max(0, Math.min(1, merged.state_effective_rate_override));
+  const legacyManual = savedObj.expense_builder == null && typeof savedObj.living_expenses_monthly === 'number';
+  const invalidBuilder = merged.expense_builder != null && !isExpenseBuilder(merged.expense_builder);
+  if (legacyManual || invalidBuilder) merged.expense_builder = undefined;
+  return ensureExpenseBuilder(merged as ScenarioInputs, legacyManual || invalidBuilder);
 }
 
 export const DEFAULT_GRID_CONFIG = {
@@ -67,5 +103,5 @@ export const DEFAULT_GRID_CONFIG = {
   price_min: 1_000_000,
   price_max: 1_500_000,
   price_step: 100_000,
-  surplus_threshold: 0,
+  surplus_threshold: 2_000,
 };

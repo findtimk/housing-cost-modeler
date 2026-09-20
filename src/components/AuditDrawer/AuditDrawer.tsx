@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { useAppContext } from '../../context/AppContext.tsx';
-import { useBreakpoint } from '../../hooks/useBreakpoint.ts';
+import { useAppContext } from '../../context/useAppContext.ts';
+import { Dialog } from '../shared/Dialog.tsx';
 import { computeScenario } from '../../engine/cashflowEngine.ts';
 import { splitIncome } from '../../engine/incomeSplit.ts';
 import {
@@ -48,7 +48,6 @@ function SectionHeader({ title }: { title: string }) {
 
 export function AuditDrawer() {
   const { inputs, selectedCell, auditOpen, toggleAudit } = useAppContext();
-  const breakpoint = useBreakpoint();
 
   const scenarioInputs = useMemo(() => {
     if (selectedCell) {
@@ -71,26 +70,12 @@ export function AuditDrawer() {
 
   if (!auditOpen) return null;
 
-  const isFullScreen = breakpoint === 'mobile' || breakpoint === 'tablet';
   const expenseSummary = getExpenseBuilderSummary(r.inputs.expense_builder);
   const categoryExpenses = isCategoryExpenseMode(r.inputs.expense_builder);
 
   return (
-    <>
-      {/* Backdrop for mobile/tablet */}
-      {isFullScreen && (
-        <div
-          className="fixed inset-0 bg-brand-navy/20 z-40"
-          onClick={toggleAudit}
-        />
-      )}
-      <div
-        className={`fixed bg-white shadow-xl z-50 overflow-y-auto ${
-          isFullScreen
-            ? 'inset-4 rounded-xl'
-            : 'inset-y-0 right-0 w-96 border-l border-border-subtle'
-        }`}
-      >
+    <Dialog label="Calculation detail" className="audit-dialog" onClose={toggleAudit}>
+      <div className="dialog-surface">
         <div className="sticky top-0 bg-brand-navy px-5 py-4 flex justify-between items-center">
           <div>
             <h2 className="font-semibold text-base text-white">
@@ -99,6 +84,7 @@ export function AuditDrawer() {
             <p className="text-xs text-white/60">Full math behind this scenario</p>
           </div>
           <button
+            aria-label="Close calculations"
             onClick={toggleAudit}
             className="p-1 text-white/70 hover:text-white hover:bg-white/10 rounded transition-colors"
           >
@@ -241,7 +227,7 @@ export function AuditDrawer() {
 
         <SectionHeader title="Net Pay" />
         <AuditRow
-          label="Net Pay (monthly)"
+          label="Income after taxes (before payroll deductions)"
           value={fmtCurrencyExact(r.net_pay_monthly)}
           formula="= gross_monthly - taxes_monthly"
           highlight
@@ -290,8 +276,10 @@ export function AuditDrawer() {
         />
 
         <SectionHeader title="Cash Flow Summary" />
+        <AuditRow label="Pre-tax retirement (monthly)" value={fmtCurrencyExact(r.inputs.pre_tax_retirement_monthly)} />
+        <AuditRow label="Other payroll deductions (monthly)" value={fmtCurrencyExact(r.inputs.other_pre_tax_deductions_annual / 12)} />
         <AuditRow
-          label="After-tax Retirement (monthly)"
+          label="After-tax savings (monthly)"
           value={fmtCurrencyExact(r.after_tax_retirement_monthly)}
         />
         <AuditRow
@@ -316,7 +304,7 @@ export function AuditDrawer() {
         <AuditRow
           label="Monthly Surplus"
           value={fmtCurrencyExact(r.surplus_monthly)}
-          formula="= net_pay - pre_tax_retirement - after_tax_retirement - living - housing"
+          formula="= net_pay - pre_tax_retirement - other_deductions / 12 - after_tax_savings - living - housing"
           highlight
         />
         <AuditRow
@@ -333,6 +321,6 @@ export function AuditDrawer() {
         />
       </div>
       </div>
-    </>
+    </Dialog>
   );
 }

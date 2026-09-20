@@ -1,371 +1,62 @@
-import { useMemo } from 'react';
-import { useAppContext } from '../../context/AppContext.tsx';
-import {
-  computeBreakEvenIncome,
-  computeScenario,
-} from '../../engine/cashflowEngine.ts';
+import { useAppContext } from '../../context/useAppContext.ts';
+import { computeBreakEvenIncome } from '../../engine/cashflowEngine.ts';
+import { computeBudget } from '../../engine/planningEngine.ts';
 import { splitIncome } from '../../engine/incomeSplit.ts';
-import {
-  computeExpenseBucketTotal,
-  getActiveExpenseScenario,
-  isCategoryExpenseMode,
-} from '../../engine/expenseBuilder.ts';
-import {
-  fmtCompactCurrency,
-  fmtCurrency,
-  fmtPercent,
-} from '../shared/formatters.ts';
-import {
-  ArrowLeftIcon,
-  CheckCircleIcon,
-  ExclamationTriangleIcon,
-  XCircleIcon,
-  CalculatorIcon,
-} from '@heroicons/react/24/solid';
+import { computeExpenseBucketTotal, getActiveExpenseScenario, isCategoryExpenseMode } from '../../engine/expenseBuilder.ts';
+import { fmtCurrency, fmtPercentExact } from '../shared/formatters.ts';
+import { ArrowLeftIcon, CalculatorIcon } from '@heroicons/react/24/outline';
 
-function VerdictBadge({ surplus, threshold }: { surplus: number; threshold: number }) {
-  if (surplus < 0) {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-rose-light border border-brand-rose/20 text-brand-rose text-xs font-semibold mt-2">
-        <XCircleIcon className="w-4 h-4" />
-        Over budget
-      </span>
-    );
-  }
-  if (surplus < threshold) {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-amber-light border border-brand-amber/20 text-brand-amber text-xs font-semibold mt-2">
-        <ExclamationTriangleIcon className="w-4 h-4" />
-        Tight but possible
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-teal-light border border-brand-teal/20 text-brand-teal-dark text-xs font-semibold mt-2">
-      <CheckCircleIcon className="w-4 h-4" />
-      Cash flow clears your target
-    </span>
-  );
+function Row({ label, value, total = false }: { label: string; value: number; total?: boolean }) {
+  return <div className={`ledger-row ${total ? 'ledger-total' : ''}`}><span>{label}</span><strong>{fmtCurrency(value)}</strong></div>;
 }
-
-function KPI({
-  label,
-  value,
-  subtext,
-  secondaryText,
-  accentColor,
-}: {
-  label: string;
-  value: string;
-  subtext?: string;
-  secondaryText?: string;
-  accentColor: string;
-}) {
-  return (
-    <div
-      className="bg-white border border-border-subtle rounded-xl p-5 shadow-sm"
-      style={{ borderTopWidth: '4px', borderTopColor: accentColor }}
-    >
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary mb-1">{label}</div>
-      <div className="text-4xl font-bold tabular-nums" style={{ color: accentColor }}>{value}</div>
-      {subtext && <div className="text-sm text-text-secondary mt-0.5">{subtext}</div>}
-      {secondaryText && <div className="text-xs text-text-muted italic mt-1">{secondaryText}</div>}
-    </div>
-  );
-}
-
-function MoneyFlowChart({ result }: { result: ReturnType<typeof computeScenario> }) {
-  const gross = result.gross_monthly;
-  const taxes = result.tax.taxes_monthly;
-  const retirement = result.inputs.pre_tax_retirement_monthly + result.after_tax_retirement_monthly;
-  const housing = result.housing.housing_total_monthly;
-  const living = result.living_expenses_monthly;
-  const surplus = Math.max(0, result.surplus_monthly);
-
-  const items = [
-    { label: 'Taxes', value: taxes, color: '#94a3b8' },
-    { label: 'Housing', value: housing, color: '#1a2b4a' },
-    { label: 'Living', value: living, color: '#64748b' },
-    { label: 'Savings', value: retirement, color: '#0d9488' },
-    { label: 'Left Over', value: surplus, color: '#ccfbf1', border: '#0d9488' },
-  ].filter(item => item.value > 0);
-
-  return (
-    <div className="bg-white border border-border-subtle rounded-xl p-5 shadow-sm">
-      <h3 className="text-sm font-semibold text-brand-navy mb-4">Where Your Money Goes</h3>
-      <div className="flex h-8 rounded-full overflow-hidden">
-        {items.map((item) => (
-          <div
-            key={item.label}
-            className="relative"
-            style={{
-              width: `${(item.value / gross) * 100}%`,
-              backgroundColor: item.color,
-              borderRight: item.border ? `2px solid ${item.border}` : undefined,
-            }}
-            title={`${item.label}: ${fmtCurrency(item.value)} (${Math.round((item.value / gross) * 100)}%)`}
-          />
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-x-6 gap-y-2 mt-3">
-        {items.map((item) => (
-          <div key={item.label} className="flex items-center gap-2">
-            <span
-              className="w-3 h-3 rounded-full"
-              style={{ backgroundColor: item.color, border: item.border ? `1px solid ${item.border}` : undefined }}
-            />
-            <span className="text-xs text-text-secondary">
-              {item.label} {fmtCurrency(item.value)} ({Math.round((item.value / gross) * 100)}%)
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function BreakdownRow({
-  label,
-  value,
-  indent,
-  highlight,
-}: {
-  label: string;
-  value: string;
-  indent?: boolean;
-  highlight?: boolean;
-}) {
-  return (
-    <div
-      className={`flex justify-between py-1.5 text-sm ${
-        indent ? 'pl-4 text-text-secondary' : highlight ? 'text-brand-navy font-semibold' : 'text-text-primary font-semibold'
-      }`}
-    >
-      <span>{label}</span>
-      <span className={`tabular-nums ${highlight ? 'font-bold' : indent ? '' : 'font-bold'}`}>{value}</span>
-    </div>
-  );
-}
-
-function ExpenseBucketSummary({ result }: { result: ReturnType<typeof computeScenario> }) {
-  if (!isCategoryExpenseMode(result.inputs.expense_builder)) return null;
-
-  const scenario = getActiveExpenseScenario(result.inputs.expense_builder);
-  if (!scenario) return null;
-
-  return (
-    <div className="ml-4 my-1 rounded-lg bg-surface-warm border border-border-subtle px-3 py-2">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-1">
-        Built from categories
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-        {scenario.buckets.map((bucket) => {
-          const total = computeExpenseBucketTotal(bucket);
-          if (total <= 0) return null;
-          return (
-            <div key={bucket.id} className="flex justify-between py-0.5 text-xs text-text-secondary">
-              <span>{bucket.label}</span>
-              <span className="tabular-nums font-semibold text-text-primary">{fmtCurrency(total)}</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 export function ScenarioView() {
-  const { inputs, selectedCell, gridConfig, toggleAudit, setActiveView } = useAppContext();
-
-  // Hooks must run unconditionally, so the "no cell selected" return comes after them.
-  const scenarioInputs = useMemo(() => {
-    if (!selectedCell) return inputs;
-    const [earner1, earner2] = splitIncome(
-      selectedCell.income,
-      inputs.earner1_wages_annual,
-      inputs.earner2_wages_annual,
-    );
-    return {
-      ...inputs,
-      earner1_wages_annual: earner1,
-      earner2_wages_annual: earner2,
-      home_price: selectedCell.price,
-    };
-  }, [inputs, selectedCell]);
-
-  const result = useMemo(() => computeScenario(scenarioInputs), [scenarioInputs]);
-
-  const breakEvenIncome = useMemo(
-    () =>
-      computeBreakEvenIncome(scenarioInputs, result.housing.housing_total_monthly),
-    [scenarioInputs, result.housing.housing_total_monthly],
-  );
-
-  if (!selectedCell) {
-    return (
-      <div className="flex items-center justify-center h-64 text-text-muted text-sm">
-        Click a cell in the Grid view to see scenario details.
-      </div>
-    );
-  }
-
-  const surplus = result.surplus_monthly;
-  const threshold = gridConfig.surplus_threshold;
-  const householdIncome =
-    scenarioInputs.earner1_wages_annual + scenarioInputs.earner2_wages_annual;
-  // Matches the "Take-home Pay" line in the Cash Flow card below.
-  const takeHomeMonthly =
-    result.gross_monthly -
-    result.inputs.pre_tax_retirement_monthly -
-    result.tax.taxes_monthly;
-  const totalSpendMonthly =
-    result.living_expenses_monthly + result.housing.housing_total_monthly;
-
-  // Determine accent colors based on values
-  const surplusColor = surplus < 0 ? '#e11d48' : surplus < threshold ? '#d97706' : '#0d9488';
-  const ratioColor = result.pitia_ratio > 0.36 ? '#e11d48' : result.pitia_ratio > 0.28 ? '#d97706' : '#0d9488';
-
-  return (
-    <div className="space-y-6">
-      {/* Back Link */}
-      <button
-        onClick={() => setActiveView('grid')}
-        className="flex items-center gap-1 text-sm font-medium text-brand-teal hover:text-brand-teal-dark transition-colors"
-      >
-        <ArrowLeftIcon className="w-4 h-4" />
-        Back to Grid
-      </button>
-
-      {/* Header */}
-      <div>
-        <div className="flex justify-between items-start">
-          <div>
-            <h2 className="text-lg font-bold text-brand-navy">
-              {fmtCompactCurrency(householdIncome)} income · {fmtCompactCurrency(scenarioInputs.home_price)} home
-            </h2>
-            <VerdictBadge surplus={surplus} threshold={threshold} />
-            {Number.isFinite(breakEvenIncome) && householdIncome > 0 && (
-              <p className="text-xs text-text-muted mt-1.5">
-                {breakEvenIncome <= householdIncome
-                  ? 'Works down to '
-                  : 'Needs at least '}
-                {fmtCompactCurrency(breakEvenIncome)} household income (
-                {breakEvenIncome <= householdIncome ? '−' : '+'}
-                {Math.abs(
-                  Math.round(
-                    ((breakEvenIncome - householdIncome) / householdIncome) * 100,
-                  ),
-                )}
-                % vs this scenario)
-              </p>
-            )}
-          </div>
-          <button
-            onClick={toggleAudit}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary border border-border-subtle rounded-lg px-3 py-1.5 bg-white hover:bg-surface-warm hover:text-brand-navy transition-colors"
-          >
-            <CalculatorIcon className="w-4 h-4" />
-            Show Calculations
-          </button>
-        </div>
-      </div>
-
-      {/* Hero Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <KPI
-          label="Money Left Over"
-          value={fmtCurrency(surplus)}
-          subtext={
-            surplus > 0 && takeHomeMonthly > 0
-              ? `/month · ${fmtPercent(surplus / takeHomeMonthly)} of take-home`
-              : '/month'
-          }
-          secondaryText={
-            surplus > 0 && totalSpendMonthly > 0
-              ? `≈ ${((surplus * 12) / totalSpendMonthly).toFixed(1)} months of expenses saved per year`
-              : undefined
-          }
-          accentColor={surplusColor}
-        />
-        <KPI
-          label="Total Housing Cost"
-          value={fmtCurrency(result.housing.housing_total_monthly)}
-          subtext="/month"
-          accentColor="#1a2b4a"
-        />
-        <KPI
-          label="Housing Ratio (PITIA)"
-          value={fmtPercent(result.pitia_ratio)}
-          subtext={`All-in incl. maintenance: ${fmtPercent(result.all_in_ratio)}`}
-          secondaryText="28% front-end / 36% back-end is a common lender rule of thumb for PITIA. This app's verdict is based on your monthly surplus instead."
-          accentColor={ratioColor}
-        />
-      </div>
-
-      {/* Money Flow Chart */}
-      <MoneyFlowChart result={result} />
-
-      {/* Detail Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="bg-white rounded-xl border border-border-subtle p-5 shadow-sm">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-4 pb-2 border-b border-border-subtle">Housing Costs</h3>
-          <BreakdownRow label="Mortgage P&I" value={fmtCurrency(result.housing.pi_monthly)} indent />
-          <BreakdownRow label="Property Tax" value={fmtCurrency(result.housing.property_tax_monthly)} indent />
-          <BreakdownRow label="Insurance" value={fmtCurrency(result.housing.insurance_monthly)} indent />
-          <BreakdownRow label="Maintenance" value={fmtCurrency(result.housing.maintenance_monthly)} indent />
-          <BreakdownRow label="HOA" value={fmtCurrency(result.housing.hoa_monthly)} indent />
-          <div className="border-t border-border-subtle mt-2 pt-3">
-            <BreakdownRow label="Total Housing" value={fmtCurrency(result.housing.housing_total_monthly)} />
-          </div>
-          {scenarioInputs.down_payment_pct < 0.2 && (
-            <p className="text-xs text-brand-amber mt-2">
-              Down payment is below 20% — PMI isn't modeled, so actual costs
-              will be higher than shown.
-            </p>
-          )}
-        </div>
-
-        <div className="bg-white rounded-xl border border-border-subtle p-5 shadow-sm">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-4 pb-2 border-b border-border-subtle">Taxes</h3>
-          <BreakdownRow label="Federal Income Tax" value={fmtCurrency(result.tax.federal_tax_annual / 12)} indent />
-          <BreakdownRow label="Social Security" value={fmtCurrency(result.tax.ss_tax_annual / 12)} indent />
-          <BreakdownRow label="Medicare" value={fmtCurrency(result.tax.medicare_tax_annual / 12)} indent />
-          <BreakdownRow label="Addl. Medicare" value={fmtCurrency(result.tax.addl_medicare_tax_annual / 12)} indent />
-          <BreakdownRow label="State Tax" value={fmtCurrency(result.tax.state_tax_annual / 12)} indent />
-          {result.tax.pfml_tax_annual > 0 && (
-            <BreakdownRow label="WA Paid Leave (PFML)" value={fmtCurrency(result.tax.pfml_tax_annual / 12)} indent />
-          )}
-          {result.tax.wa_cares_tax_annual > 0 && (
-            <BreakdownRow label="WA Cares" value={fmtCurrency(result.tax.wa_cares_tax_annual / 12)} indent />
-          )}
-          <div className="border-t border-border-subtle mt-2 pt-3">
-            <BreakdownRow label="Total Taxes" value={fmtCurrency(result.tax.taxes_monthly)} />
-          </div>
-        </div>
-      </div>
-
-      {/* Cash Flow Card */}
-      <div className="bg-white rounded-xl border border-border-subtle p-5 shadow-sm">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-4 pb-2 border-b border-border-subtle">Cash Flow</h3>
-        <BreakdownRow label="Gross Income" value={fmtCurrency(result.gross_monthly)} />
-        <BreakdownRow label="− Pre-tax Retirement" value={fmtCurrency(result.inputs.pre_tax_retirement_monthly)} indent />
-        <BreakdownRow label="− Taxes (on reduced income)" value={fmtCurrency(result.tax.taxes_monthly)} indent />
-        <div className="border-t border-border-subtle mt-2 pt-2">
-        <BreakdownRow label="= Take-home Pay" value={fmtCurrency(result.gross_monthly - result.inputs.pre_tax_retirement_monthly - result.tax.taxes_monthly)} />
-        </div>
-        <BreakdownRow label="− After-tax Savings" value={fmtCurrency(result.after_tax_retirement_monthly)} indent />
-        <BreakdownRow label="− Living Expenses" value={fmtCurrency(result.living_expenses_monthly)} indent />
-        <ExpenseBucketSummary result={result} />
-        <BreakdownRow label="− Housing" value={fmtCurrency(result.housing.housing_total_monthly)} indent />
-        <div className="border-t border-border-subtle mt-2 pt-3">
-          <div className="flex justify-between py-1.5">
-            <span className="text-sm font-semibold text-brand-navy">= Monthly Surplus</span>
-            <span className={`text-sm font-bold tabular-nums ${surplus >= 0 ? 'text-brand-teal' : 'text-brand-rose'}`}>
-              {fmtCurrency(surplus)}
-            </span>
-          </div>
-        </div>
+  const { inputs, selectedCell, gridConfig, purchasePlan, toggleAudit, setActiveView, setInputs, showBaseline } = useAppContext();
+  const split = selectedCell ? splitIncome(selectedCell.income, inputs.earner1_wages_annual, inputs.earner2_wages_annual) : [inputs.earner1_wages_annual, inputs.earner2_wages_annual];
+  const scenarioInputs = { ...inputs, earner1_wages_annual: split[0], earner2_wages_annual: split[1], home_price: selectedCell?.price ?? inputs.home_price };
+  const b = computeBudget(scenarioInputs, gridConfig.surplus_threshold, purchasePlan);
+  const r = b.result;
+  const income = r.tax.wages_annual;
+  const requiredIncome = computeBreakEvenIncome(scenarioInputs, r.housing.housing_total_monthly, gridConfig.surplus_threshold);
+  const breakEven = computeBreakEvenIncome(scenarioInputs, r.housing.housing_total_monthly);
+  const isBaseline = scenarioInputs.home_price === inputs.home_price && scenarioInputs.earner1_wages_annual === inputs.earner1_wages_annual && scenarioInputs.earner2_wages_annual === inputs.earner2_wages_annual;
+  const expenseScenario = getActiveExpenseScenario(inputs.expense_builder);
+  const baselineIncome = inputs.earner1_wages_annual + inputs.earner2_wages_annual;
+  return <div className="view-stack">
+    <button className="text-button back-link" onClick={() => setActiveView(selectedCell ? 'grid' : 'budget')}><ArrowLeftIcon />{selectedCell ? 'Back to Explore' : 'Back to Your budget'}</button>
+    <div className="view-heading"><div><p className="eyebrow">{isBaseline ? 'Your current plan' : 'Exploring a scenario'}</p><h1>Home breakdown</h1><p>{fmtCurrency(scenarioInputs.home_price)} home · {fmtCurrency(income)} annual income</p></div><button className="button" onClick={toggleAudit}><CalculatorIcon />Show calculations</button></div>
+    {!isBaseline && <div className="scenario-banner"><div><strong>This is a what-if scenario</strong><p>Your baseline stays at {fmtCurrency(baselineIncome)} income and a {fmtCurrency(inputs.home_price)} home.</p></div><button className="button small" onClick={() => { setInputs(scenarioInputs); showBaseline(); }}>Use as my baseline</button></div>}
+    <div className="scenario-kpis">
+      <div className="card metric-card"><span>Money left each month</span><strong>{fmtCurrency(r.surplus_monthly)}</strong><p className={`fit-status ${b.monthlyFits ? 'fits' : 'short'}`}>{b.monthlyFits ? `${fmtCurrency(b.monthlyGap)} above your cushion` : `${fmtCurrency(-b.monthlyGap)} below your cushion`}</p></div>
+      <div className="card metric-card"><span>Total housing / month</span><strong>{fmtCurrency(r.housing.housing_total_monthly)}</strong><p>Mortgage, tax, insurance, HOA & maintenance</p></div>
+      <div className="card metric-card"><span>Income to keep your cushion</span><strong>{Number.isFinite(requiredIncome) ? fmtCurrency(requiredIncome) : 'Above $20M'}</strong><p>Annual wages at this earner split; rounded up to $1,000</p></div>
+    </div>
+    {scenarioInputs.down_payment_pct < 0.2 && <div className="notice">Mortgage insurance is not modeled below 20% down. These monthly results are provisional.</div>}
+    <div className="breakdown-grid">
+      <section className="card ledger"><div className="section-heading"><div><h2>Your monthly cash flow</h2><p>Every commitment counted once.</p></div></div>
+        <Row label="Gross wages" value={r.gross_monthly} />
+        <Row label="− Estimated taxes" value={r.tax.taxes_monthly} />
+        <Row label="− Pre-tax retirement" value={scenarioInputs.pre_tax_retirement_monthly} />
+        {scenarioInputs.other_pre_tax_deductions_annual > 0 && <Row label="− Other payroll deductions" value={scenarioInputs.other_pre_tax_deductions_annual / 12} />}
+        <Row label="Take-home pay" value={b.spendable} total />
+        <Row label="− Living expenses" value={r.living_expenses_monthly} />
+        <Row label="− After-tax savings" value={r.after_tax_retirement_monthly} />
+        <Row label="− Total housing" value={r.housing.housing_total_monthly} />
+        <Row label="Money left over" value={r.surplus_monthly} total />
+        <div className="cushion-check"><span>Your monthly cushion</span><strong>{fmtCurrency(gridConfig.surplus_threshold)}</strong><p className={b.monthlyFits ? 'fits' : 'short'}>{b.monthlyFits ? 'Your monthly commitments and cushion are covered.' : `You need ${fmtCurrency(-b.monthlyGap)}/mo more room to preserve this plan.`}</p></div>
+      </section>
+      <div className="view-stack">
+        <section className="card ledger"><h2>What the home costs</h2><Row label="Mortgage principal & interest" value={r.housing.pi_monthly} /><Row label="Property tax" value={r.housing.property_tax_monthly} /><Row label="Insurance" value={r.housing.insurance_monthly} /><Row label="Maintenance reserve" value={r.housing.maintenance_monthly} /><Row label="HOA" value={r.housing.hoa_monthly} /><Row label="Total / month" value={r.housing.housing_total_monthly} total />
+          <p className="footnote">{income > 0 ? `PITIA: ${fmtPercentExact(r.pitia_ratio)} of gross income. All-in: ${fmtPercentExact(r.all_in_ratio)}. These ratios are context; the plan is evaluated against your cushion.` : 'Housing-to-income ratios are undefined with no wage income.'}</p>
+        </section>
+        <section className="card ledger"><h2>Cash at purchase</h2><Row label="Down payment" value={scenarioInputs.home_price * scenarioInputs.down_payment_pct} />
+          {purchasePlan.enabled ? <><Row label="Closing costs & setup" value={scenarioInputs.home_price * purchasePlan.closing_cost_pct + purchasePlan.setup_cost} /><Row label="Reserves to keep" value={purchasePlan.retained_reserves} /><Row label="Total cash required" value={b.cashRequired} total /><p className={`fit-status ${b.cashFits ? 'fits' : 'short'}`}>{b.cashFits ? `${fmtCurrency(b.cashGap ?? 0)} beyond protected reserves` : `${fmtCurrency(-(b.cashGap ?? 0))} more cash needed`}</p></> : <p className="field-help">Cash feasibility is not assessed. Add available cash, closing costs, and retained reserves under Purchase cash.</p>}
+        </section>
       </div>
     </div>
-  );
+    <div className="breakdown-grid">
+      <details className="card detail-disclosure"><summary>Tax estimate <span>{fmtCurrency(r.tax.taxes_monthly)}/mo</span></summary><div><Row label="Federal income tax" value={r.tax.federal_tax_annual / 12} /><Row label="Social Security" value={r.tax.ss_tax_annual / 12} /><Row label="Medicare & additional Medicare" value={(r.tax.medicare_tax_annual + r.tax.addl_medicare_tax_annual) / 12} /><Row label="State income tax" value={r.tax.state_tax_annual / 12} /><Row label="WA leave & Cares" value={(r.tax.pfml_tax_annual + r.tax.wa_cares_tax_annual) / 12} /><p className="field-help">Uses the standard deduction, simplified state tax, and annual wages spread evenly over 12 months. No tax credits, itemization, or bonus timing.</p></div></details>
+      <details className="card detail-disclosure"><summary>Living expenses <span>{fmtCurrency(r.living_expenses_monthly)}/mo</span></summary><div>{isCategoryExpenseMode(inputs.expense_builder) && expenseScenario ? expenseScenario.buckets.map(bucket => <Row key={bucket.id} label={bucket.label} value={computeExpenseBucketTotal(bucket)} />) : <p>Manual estimate. Use Edit categories in your assumptions to build a detailed plan.</p>}</div></details>
+    </div>
+    <p className="footnote">Break-even income is {Number.isFinite(breakEven) ? fmtCurrency(breakEven) : 'above $20M'} per year with $0 left over. Keeping your {fmtCurrency(gridConfig.surplus_threshold)}/mo cushion requires {Number.isFinite(requiredIncome) ? fmtCurrency(requiredIncome) : 'more than $20M'}. Savings are held at your entered amounts; retirement readiness is not assessed.</p>
+  </div>;
 }

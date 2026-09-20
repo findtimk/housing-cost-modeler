@@ -1,70 +1,44 @@
-# Home Affordability Modeler (v2)
+# Home Affordability
 
-A web app that models ongoing monthly affordability of a home purchase using a simplified tax estimator (per-earner Social Security caps, WA PFML + WA Cares), correct pre-tax vs after-tax retirement savings treatment, and a grid heatmap to visualize stress/comfort zones.
+A personal planning app that finds the home price that fits around a household's lifestyle, savings, and monthly cushion. Optional purchase-cash constraints protect closing/setup costs and retained reserves.
 
-## Quick Start
+## Run locally
 
 ```bash
 npm install
-npm run dev        # Start dev server (http://localhost:5173)
+npm run dev
 ```
 
-## Run Tests
+The app uses React 19, TypeScript, Vite, and Tailwind. Assumptions are saved locally in the browser.
+
+## Validate
 
 ```bash
-npm test           # Run all tests once
-npm run test:watch # Run tests in watch mode
+npm test
+npm run lint
+npm run build
+npm run preview
 ```
 
-**134 tests** covering:
-- `taxEngine.test.ts` — Federal brackets, per-earner payroll taxes, WA PFML/WA Cares premiums, state tax, edge cases
-- `housingEngine.test.ts` — Mortgage P&I formula, recurring costs, PITIA
-- `cashflowEngine.test.ts` — Pre-tax vs after-tax behavior (AC1), income splitting, legacy-input migration, category-derived living expenses
-- `expenseBuilder.test.ts` — Expense-plan defaults, category totals, disabled/custom items, manual/category sync
-- `gridEngine.test.ts` — Grid axes, proportional income split, scenario/detail alignment
-- `goldenTests.test.ts` — All 4 golden test cases from SPEC (G1-G4)
+The tests cover tax and housing formulas, published golden scenarios, per-earner grid/detail agreement, category expenses, budget boundaries, cash constraints, deduction regressions, migration, and grid validation. See [docs/VERIFICATION.md](docs/VERIFICATION.md) for the browser acceptance checklist and the latest results.
 
-## Build for Production
+## How it works
 
-```bash
-npm run build      # TypeScript check + Vite build -> dist/
-npm run preview    # Preview production build
-```
+- **Your budget** solves for a monthly housing allowance and price ceiling after entered spending, savings, and cushion. It compares three nearby prices and explains marginal changes.
+- **Explore** varies annual household income and price, marks the baseline, and distinguishes surplus above the cushion from merely positive cash flow.
+- **Breakdown** explains a baseline or hypothetical scenario. Adopt a hypothetical scenario explicitly to change the baseline.
+- The optional cash check limits price using available funds after closing costs, setup, and retained reserves. The down-payment percentage remains constant as price changes.
 
 ## Architecture
 
-```
-src/
-  engine/              # Pure TypeScript - no React dependencies
-    types.ts           # ScenarioInputs, TaxResult, HousingResult, ScenarioResult
-    taxConstants2026.ts# 2026 brackets, deductions, payroll thresholds, WA PFML/Cares rates, state table
-    taxEngine.ts       # Federal tax, per-earner payroll tax, WA premiums, state tax
-    housingEngine.ts   # Mortgage P&I, property tax, insurance, maintenance, HOA, PITIA
-    cashflowEngine.ts  # Orchestrator: taxes + housing -> surplus + both ratios
-    gridEngine.ts      # Income x Price grid with O(I+P) caching
-    incomeSplit.ts     # Splits a grid cell's income across earners proportionally
-    expenseBuilder.ts  # Category-based living expense plans and total sync
+- `src/engine/`: pure tax, housing, cash-flow, expense, grid, and budget calculations.
+- `src/engine/planningEngine.ts`: monthly/cash price ceilings, purchase-plan migration, baseline-centered grid ranges, range validation.
+- `src/components/`: three result views, shared assumptions, dialogs, and formatted inputs.
+- `src/context/`: provider, stable context object, and consumer hook are separate so hot reload preserves the context boundary.
+- `src/__tests__/`: financial and regression tests.
 
-  components/          # React UI
-    App.tsx            # Root layout
-    InputPanel/        # Left sidebar with collapsible input sections
-    GridView/          # Heatmap grid (income x home price)
-    ScenarioView/      # Detail view for one scenario
-    AuditDrawer/       # "Show Math" drawer with all intermediate values
-    ExpenseBuilderModal.tsx # Master-detail worksheet for living expense categories
+Cash flow subtracts taxes, pre-tax retirement, other pre-tax cash deductions, after-tax savings, living expenses, and total ownership cost. The grid and scenario use the same earner proportions and deductions.
 
-  context/
-    AppContext.tsx      # Global state (inputs, grid config, selected cell)
+Current category examples total $4,600/month or $9,200/month with the child/family plan. These are editable examples. Fresh plans use a $2,000 cushion; saved user targets are preserved.
 
-  __tests__/           # Vitest test suites
-```
-
-## Key Design Decisions
-
-- **Engine is pure functions** - no classes, no side effects, no React. Testable and reusable.
-- **Surplus formula** includes pre-tax retirement: `surplus = net_pay - pre_tax_retirement - after_tax_retirement - living_expenses - housing`. This ensures AC1 (pre-tax saves taxes; after-tax does not).
-- **Per-earner income** - Social Security and WA PFML wage-base caps apply per earner; Additional Medicare stays on combined wages (per-return tax). Federal/state income tax is computed on combined income.
-- **Grid caching** - Tax depends only on HHI; housing depends only on price. Grid computes O(I+P) engine calls instead of O(I*P). Each HHI row is split across earners using the current income profile, so grid cells and scenario detail use the same per-earner tax treatment.
-- **Two ratios** - lender-style PITIA ratio (excludes maintenance) vs all-in ownership ratio; the 28%/36% rule-of-thumb coloring keys off PITIA.
-- **Living expense builder** - non-housing expenses can be a manual monthly value or built from category plans (`Current`, `With child`, `Custom`). The with-child default is $10,150/mo, including a $3,500/mo daycare assumption.
-- **Inputs persist** in localStorage and restore on reload; legacy `hhi_annual` blobs migrate to earner 1, and legacy living-expense inputs remain manual.
+The model does not assess retirement readiness or lender qualification. It uses simplified taxes and annualized wages, and excludes mortgage insurance. Sub-20% down-payment results are labeled provisional. See [docs/PRD.md](docs/PRD.md) and [docs/SPEC.md](docs/SPEC.md).
