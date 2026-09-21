@@ -285,12 +285,12 @@ export function AuditDrawer() {
         <AuditRow
           label="Living Expenses (monthly)"
           value={fmtCurrencyExact(r.living_expenses_monthly)}
-          formula={categoryExpenses ? '= sum(enabled expense categories)' : '= manual input'}
+          formula={categoryExpenses ? '= shared living costs + included children’s enabled costs (regular care excluded when not used)' : '= manual input'}
         />
         {categoryExpenses && (
           <>
             <AuditRow
-              label="Actual Spending Subtotal"
+              label="Shared Living Costs Subtotal"
               value={fmtCurrencyExact(expenseSummary.actualTotal)}
             />
             {expenseSummary.childTotal > 0 && (

@@ -19,14 +19,21 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
   return <label className="check-label"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />{label}</label>;
 }
 export function InputPanel() {
-  const { inputs, setInputs, updateInput, gridConfig, updateGridConfig, purchasePlan, setPurchasePlan,
-    resetDefaults, setExpenseBuilderOpen, inputFocus } = useAppContext();
+  const { inputs, setInputs, updateInput, gridConfig, updateGridConfig, purchasePlan, setCashDialogOpen,
+    resetDefaults, setExpenseBuilderOpen, inputFocus, inputReviewStatus, markInputsReviewed } = useAppContext();
   const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!inputFocus) return;
     const section = [...(panelRef.current?.querySelectorAll<HTMLDetailsElement>('details[data-section]') ?? [])]
       .find(item => item.dataset.section === inputFocus.section);
-    if (section) { section.open = true; section.scrollIntoView({ block: 'start' }); }
+    if (!section) return;
+    section.open = true;
+    // Wait until a mobile input dialog has entered the top layer before focusing.
+    const frame = requestAnimationFrame(() => {
+      section.scrollIntoView({ block: 'start' });
+      section.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [inputFocus]);
   const [confirmReset, setConfirmReset] = useState(false);
   const [pendingExpense, setPendingExpense] = useState<number | null>(null);
@@ -35,19 +42,18 @@ export function InputPanel() {
   const income = inputs.earner1_wages_annual + inputs.earner2_wages_annual;
   const percentage = (key: 'down_payment_pct' | 'apr' | 'property_tax_rate_annual' | 'insurance_rate_annual' | 'maintenance_rate_annual') =>
     <FormattedNumberInput value={inputs[key] * 100} onChange={v => updateInput(key, v / 100)} suffix="%" max={100} />;
-  const setCash = (key: 'available_cash' | 'setup_cost' | 'retained_reserves') =>
-    <FormattedNumberInput value={purchasePlan[key]} onChange={v => setPurchasePlan({ ...purchasePlan, [key]: v })} prefix="$" />;
   return <div className="input-panel" ref={panelRef}>
-    <div className="panel-label"><span>Your assumptions</span><button className="text-button" onClick={() => setConfirmReset(!confirmReset)} aria-label="Reset assumptions"><ArrowPathIcon />Reset</button></div>
-    {confirmReset && <div className="notice"><p>Replace your saved plan with example values?</p><div className="button-row"><button className="button small" onClick={() => { resetDefaults(); setConfirmReset(false); }}>Use examples</button><button className="text-button" onClick={() => setConfirmReset(false)}>Cancel</button></div></div>}
+    <div className="panel-label"><span>Your budget inputs</span><button className="text-button" onClick={() => setConfirmReset(!confirmReset)} aria-label="Reset budget inputs"><ArrowPathIcon />Reset</button></div>
+    {confirmReset && <div className="notice"><p>Replace your saved inputs with example values?</p><div className="button-row"><button className="button small" onClick={() => { resetDefaults(); setConfirmReset(false); }}>Use examples</button><button className="text-button" onClick={() => setConfirmReset(false)}>Cancel</button></div></div>}
+    {inputReviewStatus !== 'reviewed' && <div className="input-review"><strong>{inputReviewStatus === 'example' ? 'Start with your numbers' : 'Review your saved numbers'}</strong><p>Check income, living costs, savings, and home costs below. Results update as you edit.</p><button className="text-button" onClick={markInputsReviewed}>I’ve reviewed these inputs</button></div>}
     <Section title="Household income" summary={`${fmtCurrency(income)} / year`} open>
       <Field label="Earner 1 · annual wages"><FormattedNumberInput value={inputs.earner1_wages_annual} onChange={v => updateInput('earner1_wages_annual', v)} prefix="$" max={20_000_000} /></Field>
       <Field label="Earner 2 · annual wages"><FormattedNumberInput value={inputs.earner2_wages_annual} onChange={v => updateInput('earner2_wages_annual', v)} prefix="$" max={20_000_000} /></Field>
       <p className="field-help">Use income you want the home to work on. Enter 0 for an earner without wages. Taxes use each person’s actual share.</p>
     </Section>
-    <Section title="Lifestyle & savings" summary="Monthly commitments to protect" open>
-      <Field label="Living expenses"><FormattedNumberInput value={inputs.living_expenses_monthly} onChange={v => categoryMode ? setPendingExpense(v) : updateInput('living_expenses_monthly', v)} prefix="$" suffix="/mo" /></Field>
-      <button className="expense-link" onClick={() => setExpenseBuilderOpen(true)}><span>{categoryMode ? expenseScenario?.label + ' plan' : 'Manual estimate'}</span><strong>Edit categories ↗</strong></button>
+    <Section title="Living costs & savings" summary="Monthly commitments to protect" open>
+      <Field label="Living costs"><FormattedNumberInput value={inputs.living_expenses_monthly} onChange={v => categoryMode ? setPendingExpense(v) : updateInput('living_expenses_monthly', v)} prefix="$" suffix="/mo" /></Field>
+      <button className="expense-link" onClick={() => setExpenseBuilderOpen(true)}><span>{categoryMode ? expenseScenario?.label : 'Manual estimate'}</span><strong>Family & lifestyle ↗</strong></button>
       {pendingExpense !== null && <div className="notice"><p>Use {fmtCurrency(pendingExpense)}/mo as a manual total?</p><div className="button-row"><button className="button small" onClick={() => {
         setInputs({ ...inputs, living_expenses_monthly: pendingExpense, expense_builder: inputs.expense_builder ? { ...inputs.expense_builder, mode: 'manual', last_manual_living_expenses_monthly: pendingExpense } : undefined });
         setPendingExpense(null);
@@ -57,7 +63,7 @@ export function InputPanel() {
       <Field label="Monthly cushion" help="Unallocated breathing room after all spending and savings. This is separate from cash reserves."><FormattedNumberInput value={gridConfig.surplus_threshold} onChange={v => updateGridConfig('surplus_threshold', v)} prefix="$" suffix="/mo" /></Field>
     </Section>
     <Section title="Home & mortgage" summary={`${inputs.down_payment_pct * 100}% down · ${Number((inputs.apr * 100).toFixed(3))}% rate`}>
-      <Field label="Home price to explore"><FormattedNumberInput value={inputs.home_price} onChange={v => updateInput('home_price', v)} prefix="$" /></Field>
+      <Field label="Home price to test"><FormattedNumberInput value={inputs.home_price} onChange={v => updateInput('home_price', v)} prefix="$" /></Field>
       <Field label="Down payment">{percentage('down_payment_pct')}</Field>
       <p className="field-help">The percentage stays fixed as price changes, so the cash down payment changes too.</p>
       <Field label="Mortgage interest rate">{percentage('apr')}</Field>
@@ -68,14 +74,10 @@ export function InputPanel() {
       <p className="field-help">Annual costs are percentages of the home price. Replace example rates with property estimates.</p>
       <Field label="HOA"><FormattedNumberInput value={inputs.hoa_monthly} onChange={v => updateInput('hoa_monthly', v)} prefix="$" suffix="/mo" /></Field>
     </Section>
-    <Section title="Purchase cash" summary={purchasePlan.enabled ? `${fmtCurrency(purchasePlan.available_cash)} available` : 'Optional · not assessed'}>
-      <Check label="Include cash in my budget" checked={purchasePlan.enabled} onChange={enabled => setPurchasePlan({ ...purchasePlan, enabled })} />
-      {purchasePlan.enabled && <>
-        <Field label="Available purchase cash">{setCash('available_cash')}</Field>
-        <Field label="Closing costs · % of price" help="2% is an editable planning estimate; use your lender’s estimate when available."><FormattedNumberInput value={purchasePlan.closing_cost_pct * 100} onChange={v => setPurchasePlan({ ...purchasePlan, closing_cost_pct: v / 100 })} suffix="%" max={100} /></Field>
-        <Field label="Repairs, moving & setup">{setCash('setup_cost')}</Field>
-        <Field label="Cash reserves to keep" help="Money that must remain available after the purchase.">{setCash('retained_reserves')}</Field>
-      </>}
+    <Section title="Upfront cash" summary={purchasePlan.enabled ? `${fmtCurrency(purchasePlan.available_cash)} available` : 'Optional · not included'}>
+      <p className="field-help">Check your down payment, closing and moving costs, and the cash you want to keep.</p>
+      <button className="button small full" onClick={() => setCashDialogOpen(true)}>{purchasePlan.enabled ? 'Edit upfront cash' : 'Check upfront costs'}</button>
+      {purchasePlan.enabled && <p className="field-help">Included in your home-price limit. {fmtCurrency(purchasePlan.retained_reserves)} in reserves protected.</p>}
     </Section>
     <Section title="Tax & payroll" summary={`${inputs.state} · ${inputs.filing_status === 'MFJ' ? 'Married filing jointly' : 'Single'}`}>
       <Field label="Filing status"><select value={inputs.filing_status} onChange={e => updateInput('filing_status', e.target.value as 'MFJ' | 'SINGLE')}><option value="MFJ">Married filing jointly</option><option value="SINGLE">Single</option></select></Field>

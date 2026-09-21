@@ -1,8 +1,8 @@
 # Home Affordability Modeler — SPEC (v3 planning workflow)
 
-**Last updated:** 2026-09-19
+**Last updated:** 2026-09-20
 
-This spec defines the **exact formulas**, **constants**, **rounding rules**, and **golden test cases** for v2 (per-earner wages, WA payroll programs, dual ratios).
+This spec retains the v2 **formulas**, **constants**, **rounding rules**, and **golden test cases** (per-earner wages, WA payroll programs, dual ratios), with the current budget, family-snapshot, and first-use workflow defined in sections 11–13.
 
 ---
 
@@ -185,9 +185,9 @@ Equivalently: `surplus = gross − taxes − pre-tax retirement − other cash p
 ### 6.4 Living expense builder
 `living_expenses_monthly` remains the only value consumed by the tax, housing, grid, and cashflow engines. The expense builder is a UI/state layer that can derive that value from an active category scenario:
 
-- `Current`: visible actual non-housing spending categories from the YTD snapshot, rounded to planning-friendly monthly defaults.
-- `With child`: `Current` plus a child/family add-on.
-- `Custom`: editable copy seeded from the with-child plan.
+- `Today` (`current`): non-housing spending categories from the YTD snapshot, rounded to editable monthly examples; supports children already in the household.
+- `Future family` (`with_child`): a separate shared lifestyle snapshot, initially with one child's editable costs.
+- Existing custom scenarios remain available under Saved snapshots. See section 12 for per-child behavior and migration.
 
 Default current category plan:
 
@@ -215,13 +215,13 @@ Default child/family add-on:
 
 Default totals:
 
-- `Current`: $4,600/mo
+- `Today`: $4,600/mo
 - Child/family add-on: $4,600/mo
-- `With child`: $9,200/mo
+- `Future family`: $9,200/mo
 
 Builder rules:
 
-- In category mode, `living_expenses_monthly = sum(enabled line item amount_monthly)` for the active scenario.
+- In category mode, `living_expenses_monthly = shared costs + included children's eligible costs` for the active snapshot.
 - In manual mode, the user's manual `living_expenses_monthly` is preserved and the category plan is not used by calculations.
 - Users can add custom line items inside existing buckets; custom top-level buckets are not modeled in v2.
 - Category-builder state persists in localStorage with the rest of `ScenarioInputs`.
@@ -398,7 +398,7 @@ Known accuracy gaps (accepted):
 - State income tax is a flat effective rate, not brackets.
 
 
-## 11) Budget solver and purchase cash (September 2026)
+## 11) Budget solver and upfront cash (September 2026)
 
 `surplus_threshold` is the single monthly-cushion source shared by every view. Fresh plans use $2,000; previously saved values, including $0, are retained.
 
@@ -412,6 +412,7 @@ If fixed obligations already exceed the allowance, capacity is zero. If there ar
 The optional `PurchasePlan` persists separately:
 
 - `enabled`, default false
+- `cash_entered`, optional boolean distinguishing an explicit $0 from untouched defaults when disabled
 - `available_cash`, default 0
 - `closing_cost_pct`, default 0.02 (editable estimate, fraction of purchase price)
 - `setup_cost`, default 0
@@ -426,8 +427,52 @@ When enabled:
 
 Negative cash room produces zero capacity. Zero price-dependent cash cost produces unbounded cash capacity only if fixed costs fit. Disabled cash checks return unknown feasibility, never a passing cash verdict. The displayed ceiling is rounded down to $1,000; calculations keep full precision.
 
+The upfront-cash dialog uses a separate string-valued `CashDraft`; it never changes `PurchasePlan` while the user edits. A never-entered available-cash field starts blank, while enabled checks, entered-zero metadata, or older nonzero saved cash restore the applied amount. Closing cost, setup, and reserve fields start from saved/default values. Plain nonnegative decimals and correctly grouped dollar amounts are accepted; all fields must be valid, and closing costs cannot exceed 100%.
+
+The draft preview uses the currently tested home price and down-payment percentage. It can show required cash before available cash is entered, but shows no surplus/shortfall until available cash is valid. Applying creates an enabled plan with `cash_entered: true`; cancelling, Escape, or closing leaves the prior plan untouched. Turning off the check preserves applied values and entered-zero metadata. The disabled UI distinguishes never-entered cash from saved cash that is not included.
+
 `computeBreakEvenIncome(inputs, housing, target = 0)` finds the lowest modeled annual income covering all fixed commitments, other cash payroll deductions, and the supplied monthly target. It keeps the baseline earner proportions, caps the search at $20M, and rounds up to $1,000. The grid footer calls the zero-target form; the breakdown separately calls the cushion-preserving form.
 
 Grid ranges have positive whole-dollar steps, nonnegative minima, ordered bounds, and at most 31 rows and 31 columns. Centering uses $25K income and $50K price steps aligned to the baseline, including when baseline income or price is small. Distinct price columns retain distinct labels (for example $1.3M and $1.35M).
 
 Golden cases above remain unchanged because their other payroll deductions are zero. Regression coverage includes nonzero payroll deductions across scenario, grid, and target-income solver.
+
+## 12) Family snapshots (September 20, 2026)
+
+`ExpenseScenario` now supports `children: FamilyChild[]` and an optional `shared_monthly` amount. Stable IDs `current` and `with_child` use the default display names Today and Future family. Known legacy labels (Current, With child, Family plan) normalize to those names on saved-data loading and in retained live state. Other saved scenario IDs, intentional custom labels, and amounts are preserved.
+
+For each included child, sum enabled expense items, except that the `daycare` item contributes zero when care is `no_regular_care`. Other items, including backup care and education savings, retain their independent enabled states. Excluded children contribute zero without losing their data.
+
+```
+shared_costs = shared_monthly ?? sum(enabled shared-category items)
+child_costs = sum(included children's eligible enabled items)
+living_expenses_monthly = shared_costs + child_costs
+```
+
+The active snapshot's total is synchronized into `ScenarioInputs.living_expenses_monthly`. Budget, cash-flow, grid, and income-solver formulas are otherwise unchanged. Child count does not change modeled tax or shared household costs. Education savings included here must not also be entered in after-tax savings.
+
+The comparison independently evaluates each snapshot using `computeBudget` with the same income, housing, savings, cushion, and upfront-cash settings. It shows two snapshot limits, monthly surplus at the same explicitly named tested home price, and the living-cost difference `family.total - today.total`. The main headline remains the selected snapshot's limit; the comparison does not render a third combined ceiling. Choosing a snapshot updates Budget, Explore, and Breakdown. Editing an inactive snapshot alone does not choose it.
+
+Unreviewed included children cause draft labeling in all result views; their entered amounts still participate in calculations. The comparison prompts review instead of presenting the living-cost delta as finished while either snapshot has pending child costs.
+
+Saved-data validation checks child identifiers, labels, stage/care enums, included/reviewed flags, and nonnegative finite expense amounts. Legacy `child_family` buckets migrate once into a child while preserving every item. Manual-to-snapshot conversion is explicit and retains prior category drafts with unique archive IDs. Migration and JSON reload are idempotent for valid new data.
+
+
+## 13) First-use presentation and input-review state (September 20, 2026)
+
+The shared panel is named **Your budget inputs**. Its sections are Household income, Living costs & savings, Home & mortgage, Upfront cash, and Tax & payroll. The main view has this order:
+
+1. **Estimated home-price limit**, selected living-cost snapshot, and **Home price to test** with its monthly surplus.
+2. **How your monthly budget adds up**, showing take-home minus living costs, after-tax savings, and cushion equals the housing allowance.
+3. A compact optional **Upfront cash** prompt or collapsed applied-result disclosure.
+4. A collapsed **How family changes affect your budget** comparison.
+5. **Compare home prices**, including nearby prices and marginal price/income effects, followed by expandable estimate details.
+
+Budget inputs are stored at `home-affordability-inputs`. Review metadata is separately stored at `home-affordability-input-review` and uses `InputReviewStatus = 'example' | 'saved' | 'reviewed'`:
+
+- A sufficiently recognizable saved input payload is a non-array object with a finite, nonnegative numeric `earner1_wages_annual` or `home_price`. This check resolves presentation metadata; it does not replace full input migration/validation.
+- Missing or malformed saved inputs resolve to `example` regardless of old review metadata.
+- With recognizable inputs, valid review metadata is retained. Without recognized metadata, older saves resolve to `saved`.
+- `example` displays the example-number cue and **Enter yours**; `saved` asks the user to review saved numbers. Both point to the shared input panel.
+- Only the explicit **I've reviewed these inputs** action changes status to `reviewed`. Edits and autosaves preserve the status, so default values do not become user-reviewed solely because they were saved and reloaded.
+- Reset restores default values and `example` status. Review status has no effect on financial calculations.

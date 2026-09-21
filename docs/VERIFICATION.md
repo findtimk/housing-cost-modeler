@@ -1,3 +1,97 @@
+# First-use UX reorganization — verified
+
+September 20, 2026. Implemented the approved first-use review on top of the family iteration. No financial formulas or dependencies changed. This checkpoint includes family planning and the first-use UX changes.
+
+## Automated and source checks
+
+- `npm test`: **260 tests passed across 10 files**. Adds 29 cash-draft tests, 21 input-review tests, and three legacy display-label regressions to the previous 207.
+- `npm run build`, `npm run lint`, and `git diff --check`: passed.
+- An independent source review checked context integration, local cash drafts, family selection, persistence, and modal composition. It caught and corrected missing-input review metadata and inconsistent disabled-cash wording.
+- Cash cases cover missing input versus explicit zero, invalid fields, apply-only mutation, preserved saved amounts when disabled, draft previews, and legacy cash metadata.
+- Input-review cases cover fresh examples, saved values, persisted review state, and missing/malformed financial payloads. Review metadata cannot hide examples when the financial payload is missing.
+- Legacy scenario names normalize to Today / Future family without changing stable identifiers, custom labels, or amounts.
+
+## Browser validation
+
+Completed after the Mac was unlocked, against isolated origin `http://127.0.0.1:5193/`. **65 successful visible-state assertions** cover the flows below. These are browser acceptance checks, not a checked-in Playwright suite.
+
+| Flow | Verified result |
+|---|---|
+| Fresh examples / reload / review / reset | Example cue persists until explicit acknowledgement; acknowledgement survives reload; reset restores the cue |
+| Enter yours | Opens the mobile/tablet input drawer and focuses Earner 1; desktop focuses the existing input |
+| Example guidance across views | Budget, Explore, and Breakdown retain the same cue, including on phone |
+| Budget hierarchy | One primary limit, monthly allocation next, cash, collapsed family comparison, then nearby prices |
+| Cash opening / editing / Cancel / Escape | Unapplied amounts never change the budget; cancel discards drafts |
+| Missing cash / explicit zero | Missing amount blocks Apply; explicit $0 applies a zero cash ceiling and remains distinguishable after disabling |
+| $500K available / 2% closing / $10K setup / $60K reserves | At a $1.4M home: displayed limit $1,343,000 and $18K cash shortfall; reload preserves applied amounts |
+| Disable / reopen cash | Monthly ceiling restored; saved cash values retained; wording says not included |
+| Cash dialog keyboard and footer | Available-cash field receives initial focus; Tab wraps; Escape returns to its trigger; applying/disabling focuses the replacement result/action; action buttons stay visible while fields scroll |
+| Today selection | Budget ceiling $2,247,000 and surplus $7,516; Explore and Breakdown agree |
+| Nearby-price navigation | $1.3M Today comparison shows $8,167 surplus, preserves the $1.4M baseline, and returns to Budget; grid-origin comparison returns to Explore |
+| Scenario adoption | Explicit adoption replaces baseline; returning to Budget shows the adopted price |
+| Grid / calculations | ArrowRight advances one price column; zero step disables Apply; calculations opens and Escape restores focus |
+| Add/edit child | New child starts at $0 with review notice; $700 care + $150 activities yields $10,050 living costs, $2,066 surplus, and $1,410,000 ceiling |
+| Draft propagation | Draft-child notice remains visible while comparison is collapsed and follows the active costs into Explore and Breakdown |
+| Reduce / restore children | Entered care amount survives removal/restoration; review can be acknowledged |
+| Inactive family edits | Today stays active after editing Future family and reloading; selecting the edited family then gives the expected $1,966 surplus |
+| Nested phone dialogs | Cash and family editors open above budget inputs; Escape returns to the underlying trigger, then to the page |
+| Returning saved inputs | Original preview shows the saved-input cue; all displayed input values, price ceiling, and surplus remain identical after reload |
+
+Visual inspection covered **1280×720, 800×1000, 390×844, and 320×740**. Testing found and corrected a narrow family-card overflow, keyboard focus restoration during dialog removal, and premature blank-field validation during development-mode focus replay. The affected checks were rerun successfully. The cash dialog now has a fixed action footer, and the narrow header keeps its labels readable. No page/card overflow remains in the checked layouts; the comparison grid intentionally scrolls within its container.
+
+Both the isolated test page and the original preview produced **no console warnings or errors** on final reload. The viewport override was reset, test examples were restored, and the temporary tab was closed. The existing preview at `http://127.0.0.1:5187/` was left open with the user's saved numeric inputs unchanged. Build, lint, all 260 tests, and whitespace checks were rerun after the fixes.
+
+---
+
+# Family & lifestyle verification
+
+September 20, 2026. The previous tested iteration is committed locally as `93ce233`. Family planning is a separate working-tree change.
+
+## Automated checks
+
+- `npm test`: **207 tests passed across 8 files**. All prior 172 tests remain; the family suite contains 35 cases, including four live-session migration regressions.
+- `npm run lint`, `npm run build`, and `git diff --check`: passed after final fixes.
+- No package dependencies added.
+
+Coverage includes zero/multiple children, distinct care arrangements and stages, disabled expenses, education savings counted once, count reduction/restoration, retained custom expenses, legacy child-bucket migration, manual-mode opt-in, repeated conversion with unique archives, malformed saved-data recovery, reload idempotence, comparison immutability, cash constraints, and grid/detail/budget agreement.
+
+## Live-session child-count correction
+
+The first family implementation migrated saved inputs at page initialization but did not normalize legacy state retained by an already-open session during Fast Refresh. The comparison could therefore show the old “With child” label and a zero count even while the $4,600 child bucket remained included in its $9,200 total.
+
+The provider now normalizes family state before exposing it to any view or persistence effect, and both input mutation paths apply the same normalization. Four regression cases bypass page-load migration to check the live-state path, financial preservation, existing edits, intentional zero-child plans, and manual totals. Browser verification confirmed “1 child included,” $9,200 living costs, a $1,540,000 displayed limit, and $2,916 surplus before and after reload.
+
+## Browser acceptance checks
+
+**38 passing visible-state assertions** were recorded against an isolated localhost origin. The original preview origin was reloaded to verify migration and its prior $2,916 surplus was preserved. The browser checks are an acceptance record, not a checked-in Playwright suite.
+
+| Flow | Verified result |
+|---|---|
+| Add a second child | New costs are zero and visibly marked for review; shared costs remain $4,600 |
+| Enter school-age care $700 and activities $150 | Living costs $10,050; surplus $2,066; displayed price ceiling $1,410,000 |
+| Reduce and restore child count | Saved amounts, stage, care, and review state return |
+| Change life stage | Costs stay entered; another review is requested |
+| No regular paid care, then restore care | Only the regular-care line is excluded and subsequently restored |
+| Explore and Breakdown | The family scenario agrees with the main budget and identifies the active plan |
+| Select Today | Surplus returns to $7,516 under the original shared lifestyle assumptions |
+| Edit inactive Family plan and reload | Today stays selected; the edited Family plan is retained and applies only when selected |
+| Copy a child's costs | Only individual child costs copy; copied costs remain marked for review |
+| Draft plan in all three result views | Visible draft notice follows the active snapshot |
+| Shared costs with three children | An extra $100 of groceries adds $100 once |
+| Custom shared expense | Label, amount, and total update on a 320px phone layout |
+| Copy shared costs from Today | Cancel preserves edits; explicit replacement preserves all children |
+| Convert an $8,000 manual total | Both snapshots start at exactly $8,000; previous category plans remain in Saved plans |
+| Reconcile manual costs | $7,500 shared plus $500 childcare retains the $8,000 total |
+| Nested mobile assumptions dialog | Closing the family planner returns to assumptions; closing assumptions returns to results |
+| Reload converted plan | Manual-derived shared amount, child costs, and selected snapshot survive |
+| Keyboard boundaries | Shift+Tab wraps to Done; Tab wraps to Close; Escape closes and focus returns to the entry control |
+
+Visual inspection covered desktop 1280×720, tablet 800×1000, phone 390×844, and narrow phone 320×740. No page-level or editor horizontal overflow was found in the checked phone layouts. Dialog header and footer remain accessible while the body scrolls. The viewport override was reset after testing. Final reload of the original preview produced no console errors or warnings.
+
+Life stages do not supply automatic market prices. New costs require review; the original one-child example remains an editable example. Income is shared between snapshots. The model still excludes child tax credits, inflation, and multi-year projections.
+
+---
+
 # First-iteration verification
 
 September 19, 2026. Local implementation; no hosted deployment or financial-account changes.

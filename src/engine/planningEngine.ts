@@ -4,6 +4,8 @@ import { computeHousingCosts } from './housingEngine.ts';
 
 export interface PurchasePlan {
   enabled: boolean;
+  /** Distinguishes an entered $0 from the untouched default when the check is off. */
+  cash_entered?: boolean;
   available_cash: number;
   closing_cost_pct: number;
   setup_cost: number;
@@ -22,6 +24,7 @@ export function migratePurchasePlan(value: unknown): PurchasePlan {
   const saved = value && typeof value === 'object' ? value as Partial<PurchasePlan> : {};
   const plan = { ...DEFAULT_PURCHASE_PLAN };
   plan.enabled = saved.enabled === true;
+  if (typeof saved.cash_entered === 'boolean') plan.cash_entered = saved.cash_entered;
   for (const key of ['available_cash', 'closing_cost_pct', 'setup_cost', 'retained_reserves'] as const) {
     const n = saved[key];
     if (typeof n === 'number' && Number.isFinite(n) && n >= 0) plan[key] = key === 'closing_cost_pct' ? Math.min(1, n) : n;

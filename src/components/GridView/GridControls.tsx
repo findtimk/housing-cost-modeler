@@ -12,7 +12,7 @@ export function GridControls() {
       return <label className="field-label" key={key}><span>{part === 'min' ? 'From' : part === 'max' ? 'To' : 'Step'}</span><FormattedNumberInput aria-label={`${axis} ${part}`} value={draft[key]} onChange={v => setDraft({ ...draft, [key]: v })} prefix="$" /></label>;
     })}</fieldset>)}
     {error && <p className="notice" role="alert">{error}</p>}
-    <p className="field-help">Your monthly cushion is set with Lifestyle & savings, so every view uses the same goal.</p>
+    <p className="field-help">Your monthly cushion is set with Living costs & savings, so every view uses the same goal.</p>
     <button className="button primary full" disabled={!!error} type="submit">Apply range</button>
   </form>;
 }

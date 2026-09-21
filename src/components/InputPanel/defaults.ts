@@ -4,6 +4,8 @@ import {
   ensureExpenseBuilder,
   syncLivingExpensesFromBuilder,
 } from '../../engine/expenseBuilder.ts';
+import { normalizeFamilyInputs } from '../../engine/familyPlanning.ts';
+import { CHILD_CARE, CHILD_STAGES } from '../../engine/familyCosts.ts';
 
 export const DEFAULT_INPUTS: ScenarioInputs = {
   filing_status: 'MFJ',
@@ -42,14 +44,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isExpenseBuilder(value: unknown): value is ExpenseBuilderState {
+  const validItems = (items: unknown) => Array.isArray(items) && items.every(item => isRecord(item) &&
+    typeof item.id === 'string' && typeof item.label === 'string' && typeof item.enabled === 'boolean' &&
+    typeof item.amount_monthly === 'number' && Number.isFinite(item.amount_monthly) && item.amount_monthly >= 0);
   return isRecord(value) && (value.mode === 'manual' || value.mode === 'categories') &&
     Array.isArray(value.scenarios) && value.scenarios.length > 0 && value.scenarios.every(scenario =>
       isRecord(scenario) && typeof scenario.id === 'string' && typeof scenario.label === 'string' &&
-      Array.isArray(scenario.buckets) && scenario.buckets.length > 0 && scenario.buckets.every(bucket =>
+      (scenario.shared_monthly === undefined || (typeof scenario.shared_monthly === 'number' && Number.isFinite(scenario.shared_monthly) && scenario.shared_monthly >= 0)) &&
+      (scenario.children === undefined || (Array.isArray(scenario.children) && scenario.children.every(child =>
+        isRecord(child) && typeof child.id === 'string' && typeof child.label === 'string' &&
+        typeof child.included === 'boolean' && typeof child.reviewed === 'boolean' &&
+        typeof child.stage === 'string' && Object.hasOwn(CHILD_STAGES, child.stage) &&
+        typeof child.care === 'string' && Object.hasOwn(CHILD_CARE, child.care) && validItems(child.items)))) &&
+      Array.isArray(scenario.buckets) && scenario.buckets.every(bucket =>
         isRecord(bucket) && typeof bucket.id === 'string' && typeof bucket.label === 'string' &&
-        Array.isArray(bucket.items) && bucket.items.every(item => isRecord(item) &&
-          typeof item.id === 'string' && typeof item.label === 'string' && typeof item.enabled === 'boolean' &&
-          typeof item.amount_monthly === 'number' && Number.isFinite(item.amount_monthly) && item.amount_monthly >= 0)));
+        validItems(bucket.items)));
 }
 
 /**
@@ -93,7 +102,8 @@ export function migrateInputs(saved: unknown): ScenarioInputs {
   const legacyManual = savedObj.expense_builder == null && typeof savedObj.living_expenses_monthly === 'number';
   const invalidBuilder = merged.expense_builder != null && !isExpenseBuilder(merged.expense_builder);
   if (legacyManual || invalidBuilder) merged.expense_builder = undefined;
-  return ensureExpenseBuilder(merged as ScenarioInputs, legacyManual || invalidBuilder);
+  const recovered = ensureExpenseBuilder(merged as ScenarioInputs, legacyManual || invalidBuilder);
+  return normalizeFamilyInputs(recovered);
 }
 
 export const DEFAULT_GRID_CONFIG = {

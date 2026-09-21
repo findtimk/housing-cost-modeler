@@ -7,6 +7,7 @@ import type {
   ExpenseScenarioId,
   ScenarioInputs,
 } from './types.ts';
+import { computeChildTotal, createChild } from './familyCosts.ts';
 
 export const YTD_MONTHS_ASSUMPTION = 6.4;
 export const DEFAULT_MANUAL_LIVING_EXPENSES_MONTHLY = 9_500;
@@ -116,15 +117,16 @@ export function createDefaultExpenseBuilder(
   manualAmount = DEFAULT_MANUAL_LIVING_EXPENSES_MONTHLY,
 ): ExpenseBuilderState {
   const actual = actualSpendingBuckets();
-  const withChild = [...cloneBuckets(actual), childFamilyBucket()];
+  const child = { ...createChild('child_1', 'Child 1'), stage: 'preschool' as const, care: 'full_time' as const,
+    reviewed: true, items: childFamilyBucket().items };
 
   return {
     mode,
     active_scenario_id: activeScenarioId,
     scenarios: [
-      scenario('current', 'Current', cloneBuckets(actual)),
-      scenario('with_child', 'With child', withChild),
-      scenario('custom', 'Custom', cloneBuckets(withChild)),
+      { ...scenario('current', 'Today', cloneBuckets(actual)), children: [] },
+      { ...scenario('with_child', 'Future family', cloneBuckets(actual)), children: [child] },
+      ...(activeScenarioId === 'custom' ? [{ ...scenario('custom', 'Saved custom', cloneBuckets(actual)), children: [structuredClone(child)] }] : []),
     ],
     last_manual_living_expenses_monthly: manualAmount,
     ytd_months_assumption: YTD_MONTHS_ASSUMPTION,
@@ -140,7 +142,8 @@ export function computeExpenseBucketTotal(bucket: ExpenseBucket): number {
 }
 
 export function computeExpenseScenarioTotal(scenario: ExpenseScenario): number {
-  return scenario.buckets.reduce((sum, b) => sum + computeExpenseBucketTotal(b), 0);
+  return (scenario.shared_monthly ?? scenario.buckets.reduce((sum, b) => sum + computeExpenseBucketTotal(b), 0)) +
+    (scenario.children ?? []).reduce((sum, child) => sum + computeChildTotal(child), 0);
 }
 
 export function getActiveExpenseScenario(
@@ -199,7 +202,8 @@ export function getExpenseBuilderSummary(builder?: ExpenseBuilderState): {
 
   const childTotal = scenario.buckets
     .filter((b) => b.id === 'child_family')
-    .reduce((sum, b) => sum + computeExpenseBucketTotal(b), 0);
+    .reduce((sum, b) => sum + computeExpenseBucketTotal(b), 0) +
+    (scenario.children ?? []).reduce((sum, child) => sum + computeChildTotal(child), 0);
   const total = computeExpenseScenarioTotal(scenario);
 
   return {

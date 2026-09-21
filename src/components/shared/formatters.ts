@@ -46,3 +46,6 @@ export function fmtCompactCurrency(amount: number): string {
 export function fmtNumber(value: number): string {
   return new Intl.NumberFormat('en-US').format(Math.round(value));
 }
+export function fmtPriceCeiling(value: number) {
+  return Number.isFinite(value) ? fmtCurrency(Math.floor(Math.max(0, value) / 1000) * 1000) : 'No modeled limit';
+}

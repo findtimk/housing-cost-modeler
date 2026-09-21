@@ -52,6 +52,21 @@ export interface ExpenseScenario {
   id: ExpenseScenarioId | string;
   label: string;
   buckets: ExpenseBucket[];
+  children?: FamilyChild[];
+  /** Shared costs entered as one amount, instead of categories. */
+  shared_monthly?: number;
+}
+
+export type ChildStage = 'unspecified' | 'infant' | 'preschool' | 'school' | 'teen';
+export type ChildCare = 'custom' | 'full_time' | 'part_time' | 'after_school' | 'no_regular_care';
+export interface FamilyChild {
+  id: string;
+  label: string;
+  stage: ChildStage;
+  care: ChildCare;
+  included: boolean;
+  reviewed: boolean;
+  items: ExpenseLineItem[];
 }
 
 export interface ExpenseBuilderState {

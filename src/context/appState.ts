@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import type { ScenarioInputs, GridConfig } from '../engine/types.ts';
 import type { PurchasePlan } from '../engine/planningEngine.ts';
+import type { InputReviewStatus } from '../engine/inputReview.ts';
 
 export type ActiveView = 'budget' | 'grid' | 'scenario';
 export interface AppContextValue {
@@ -8,13 +9,17 @@ export interface AppContextValue {
   gridConfig: GridConfig;
   purchasePlan: PurchasePlan;
   activeView: ActiveView;
-  selectedCell: { income: number; price: number } | null;
+  selectedCell: { income: number; price: number; origin: 'budget' | 'grid' } | null;
   auditOpen: boolean;
   inputDrawerOpen: boolean;
   inputFocus: { section: string; request: number } | null;
   focusInputs: (section: string) => void;
   gridConfigOpen: boolean;
   expenseBuilderOpen: boolean;
+  cashDialogOpen: boolean;
+  inputReviewStatus: InputReviewStatus;
+  markInputsReviewed: () => void;
+  setCashDialogOpen: (open: boolean) => void;
   setInputs: (inputs: ScenarioInputs) => void;
   updateInput: <K extends keyof ScenarioInputs>(key: K, value: ScenarioInputs[K]) => void;
   setGridConfig: (config: GridConfig) => void;
