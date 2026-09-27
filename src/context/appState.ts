@@ -2,14 +2,20 @@ import { createContext } from 'react';
 import type { ScenarioInputs, GridConfig } from '../engine/types.ts';
 import type { PurchasePlan } from '../engine/planningEngine.ts';
 import type { InputReviewStatus } from '../engine/inputReview.ts';
+import type { IncomeRange } from '../engine/incomeRange.ts';
 
 export type ActiveView = 'budget' | 'grid' | 'scenario';
 export interface AppContextValue {
   inputs: ScenarioInputs;
   gridConfig: GridConfig;
   purchasePlan: PurchasePlan;
+  incomeRange: IncomeRange;
+  setIncomeRange: (range: IncomeRange) => void;
   activeView: ActiveView;
   selectedCell: { income: number; price: number; origin: 'budget' | 'grid' } | null;
+  setExploreSelection: (selection: { income: number; price: number } | null) => void;
+  exploreView: 'matrix' | 'curve' | null;
+  setExploreView: (view: 'matrix' | 'curve') => void;
   auditOpen: boolean;
   inputDrawerOpen: boolean;
   inputFocus: { section: string; request: number } | null;

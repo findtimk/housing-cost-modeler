@@ -133,7 +133,7 @@ h3 { font-size: .9rem; font-weight: 650; }
 .notice { padding: 12px 15px; background: #fff4df; border: 1px solid #edd8b6; border-radius: 9px; font-size: 13px; line-height: 1.65; color: #7f501a; }.notice .button-row { margin-top: 8px; }
 .panel-footnote { font-size: 12px; line-height: 1.6; color: #647681; padding-top: 22px; }
 .explore-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 18px 22px; }.explore-toolbar strong { display: block; font-size: 15px; font-weight: 600; margin: 4px 0; }
-.grid-card { overflow: hidden; }.grid-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px; }.grid-card-heading p { font-size: 13px; color: #647681; margin-top: 6px; }.metric-select { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #647681; }.metric-select select { min-width: 150px; }
+.grid-card { overflow: hidden; position: relative; }.grid-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px; }.grid-card-heading p { font-size: 13px; color: #647681; margin-top: 6px; }.metric-select { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #647681; }.metric-select select { min-width: 150px; }
 .grid-scroll { overflow: auto; max-height: 72vh; border-top: 1px solid #dfe6e8; }
 .affordability-grid { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 13px; text-align: right; }
 .affordability-grid th { padding: 12px; white-space: nowrap; font-size: 13px; font-weight: 600; background: #fff; }
@@ -146,9 +146,48 @@ h3 { font-size: .9rem; font-weight: 650; }
 .affordability-grid td button strong { font-size: 14px; font-weight: 600; }.affordability-grid td button span { font-size: 11px; opacity: .85; }
 .affordability-grid td button:hover { box-shadow: inset 0 0 0 2px #192f4070; }.affordability-grid td button:focus-visible { outline: none; box-shadow: inset 0 0 0 3px #248fba; }
 .affordability-grid .current-cell { box-shadow: inset 0 0 0 2px #192f40; }.affordability-grid .baseline-axis { color: #126355; }
-.cell-above { background: #e2f2eb; color: #165d4d; }.cell-below { background: #fff1d9; color: #815513; }.cell-deficit { background: #f9e5e8; color: #9b3c4f; }.cell-neutral { background: #f0f4f6; color: #284b60; }
+.cell-above { background: #f1f5f4; color: #29473f; }.cell-below { background: #fbf6ea; color: #79551d; }.cell-deficit { background: #fcf0f1; color: #963d4d; }.cell-neutral { background: #f0f4f6; color: #284b60; }
 .affordability-grid tfoot th, .affordability-grid tfoot td { font-size: 12px; padding: 13px; background: #f6f8f9; color: #536572; }
-.grid-legend { display: flex; flex-wrap: wrap; gap: 12px 22px; font-size: 12px; color: #536572; padding: 20px 22px; border-top: 1px solid #dfe6e8; }.grid-legend span { display: inline-flex; align-items: center; gap: 8px; }.grid-legend i { width: 11px; height: 11px; border-radius: 3px; }.legend-above { background: #85bca5; }.legend-below { background: #e4bf76; }.legend-deficit { background: #dc99a5; }
+.grid-legend { display: flex; flex-wrap: wrap; gap: 12px 22px; font-size: 12px; color: #536572; padding: 20px 22px; border-top: 1px solid #dfe6e8; }.grid-legend span { display: inline-flex; align-items: center; gap: 8px; }.grid-legend i { width: 11px; height: 11px; border-radius: 3px; }.legend-above { background: #c3d3cc; }.legend-below { background: #e4cfa3; }.legend-deficit { background: #dfb0b8; }
+.grid-reading-note { padding: 0 22px 18px; font-size: 13px; line-height: 1.65; color: #536572; }
+.affordability-grid td button { min-width: 100px; }
+.affordability-grid td button .cell-current-label { font-size: 10px; font-weight: 650; }
+
+/* Income amounts remain explicit; no scenario is inferred from total wages. */
+.income-range-card { padding: 24px; }
+.income-range-card .section-heading { align-items: start; gap: 16px; margin-bottom: 18px; }
+.income-range-card .section-heading .button { flex-shrink: 0; }
+.income-range-card h2 { line-height: 1.4; }
+.income-range-card .eyebrow { margin-bottom: 6px; }
+.income-cases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid #dfe6e8; border-radius: 10px; overflow: hidden; }
+.income-case { padding: 18px; min-width: 0; background: #fafbfb; }
+.income-case + .income-case { border-left: 1px solid #dfe6e8; }
+.income-case-expected { background: #f1f5f4; }
+.income-case h3 { font-size: 13px; font-weight: 600; }
+.income-case > p { margin-top: 5px; font-size: 12px; color: #647681; }
+.income-case > strong { display: block; margin-top: 16px; font-size: clamp(22px, 2.2vw, 29px); font-weight: 600; letter-spacing: -.035em; }
+.income-case strong small { display: inline-block; font-size: 12px; font-weight: 400; letter-spacing: 0; margin-left: 5px; }
+.income-case > span { display: block; font-size: 11px; color: #536572; margin-top: 7px; line-height: 1.6; }
+.income-range-explanation { font-size: 13px; color: #536572; line-height: 1.8; margin: 14px 0 8px; }
+.income-thresholds { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; border-top: 1px solid #dfe6e8; padding-top: 16px; margin: 18px 0 8px; }
+.income-thresholds span { display: block; font-size: 12px; line-height: 1.6; color: #536572; }
+.income-thresholds strong { display: block; font-size: 17px; margin-top: 5px; font-weight: 600; }
+.income-definitions { display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.7; color: #536572; padding: 16px; border-radius: 9px; background: #f5f7f8; margin-bottom: 20px; }
+.income-earner { border: none; padding: 0; margin: 20px 0; min-width: 0; }
+.income-earner legend { font-size: 14px; font-weight: 600; width: 100%; margin-bottom: 12px; }
+.income-earner legend span { display: block; font-size: 12px; font-weight: 400; color: #647681; margin-top: 4px; }
+.income-variable-note { font-size: 13px; line-height: 1.7; padding: 14px 16px; background: #f1f5f4; border-radius: 8px; margin-bottom: 16px; }
+@media (max-width: 767px) {
+  .income-range-card { padding: 20px; }
+  .income-cases { grid-template-columns: 1fr; }
+  .income-case { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; padding: 16px; }
+  .income-case + .income-case { border-left: 0; border-top: 1px solid #dfe6e8; }
+  .income-case > h3, .income-case > p { grid-column: 1; }
+  .income-case > strong { grid-column: 2; grid-row: 1 / 3; margin: 0; align-self: center; text-align: right; font-size: 23px; }
+  .income-case strong small { display: block; margin: 2px 0 0; }
+  .income-case > span { grid-column: 1 / -1; }
+  .income-thresholds { grid-template-columns: 1fr; gap: 12px; }
+}
 .grid-settings-form { padding: 24px; display: flex; flex-direction: column; gap: 20px; }.grid-settings-form fieldset { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; min-width: 0; }.grid-settings-form legend { font-size: 14px; font-weight: 600; padding-bottom: 15px; }
 .back-link { align-self: start; font-size: 13px; margin-bottom: -8px; }.scenario-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-left: 3px solid #50839a; padding: 14px 18px; background: #eaf1f5; border-radius: 0 8px 8px 0; font-size: 14px; }.scenario-banner p { font-size: 13px; color: #536572; margin-top: 4px; }
 .scenario-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }.metric-card { padding: 24px; }.metric-card > span { font-size: 13px; color: #536572; }.metric-card > strong { display: block; font-size: clamp(25px, 2.4vw, 36px); letter-spacing: -.04em; font-weight: 600; margin: 10px 0; }.metric-card > p { font-size: 12px; line-height: 1.6; color: #647681; }.metric-card > p.fits { color: #126355; }.metric-card > p.short { color: #a34a30; }
@@ -241,4 +280,126 @@ h3 { font-size: .9rem; font-weight: 650; }
 @media (max-width: 380px) {
   .app-topbar { padding: 0 12px; gap: 10px; }.mobile-brand { font-size: 12px; gap: 5px; }.mobile-brand svg { width: 16px; }.app-topbar .button.small { font-size: 11px; }.app-topbar .button svg { display: none; }
   .ceiling-value { font-size: 38px; }.family-option dl { gap: 10px; }.family-option dd { font-size: 19px; }.family-option dt { font-size: 10px; }
+}
+
+/* Explore: one amount per cell, one shared selection, and an income curve. */
+.explore-view { gap: 16px; }
+.explore-heading { align-items: center; }
+.explore-switch { display: inline-flex; gap: 3px; padding: 3px; border-radius: 8px; background: #eaf0f1; }
+.explore-switch button { padding: 8px 13px; min-height: 36px; border-radius: 6px; font-size: 13px; color: #536572; }
+.explore-switch button[aria-pressed=true] { color: #192f40; background: #fff; box-shadow: 0 0 0 1px #d5e0e3; }
+.compact-cue { padding: 9px 14px; font-size: 12px; }
+.compact-cue .text-button { font-size: 12px; }
+.explore-chart { overflow: clip; }
+.explore-chart-heading { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 20px 22px 16px; }
+.explore-chart-heading h2 { line-height: 1.4; }
+.explore-chart-heading p { color: #536572; font-size: 12px; line-height: 1.7; margin-top: 4px; }
+.explore-chart-heading p strong { font-weight: 500; }
+.explore-actions { display: flex; flex-shrink: 0; gap: 8px; }
+.explore-actions .button { font-size: 12px; }
+.explore-actions svg { width: 16px; height: 16px; }
+.explore-chart .grid-scroll { max-height: 420px; border-top: 0; scroll-padding: 52px 0 0 90px; }
+.explore-chart .affordability-grid { border-spacing: 4px; }
+.explore-chart .affordability-grid th { padding: 10px 9px; font-size: 12px; }
+.explore-chart .affordability-grid th:first-child { min-width: 85px; }
+.explore-chart .affordability-grid td button { min-width: 85px; min-height: 44px; padding: 11px 8px; position: relative; display: block; }
+.explore-chart .affordability-grid td button strong { font-size: 13px; font-weight: 550; white-space: nowrap; }
+.explore-chart .affordability-grid td button[aria-pressed=true] { box-shadow: inset 0 0 0 2px #192f40; }
+.explore-chart .affordability-grid td button:focus-visible { box-shadow: inset 0 0 0 3px #248fba; }
+.baseline-cell::after { content: ''; position: absolute; top: 5px; left: 5px; width: 4px; height: 4px; border-radius: 50%; background: #192f40; }
+.cash-scale { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; align-items: center; padding: 10px 22px 14px; color: #536572; font-size: 11px; }
+.baseline-key, .cash-scale-values { display: inline-flex; align-items: center; gap: 8px; }
+.baseline-key i { width: 5px; height: 5px; border-radius: 50%; background: #192f40; }
+.cash-scale-values i { width: 90px; height: 7px; border-radius: 3px; }
+.explore-selection { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 22px; border-top: 1px solid #e1e8eb; background: #fff; }
+.explore-selection p { font-size: 12px; line-height: 1.6; color: #536572; }
+.explore-selection strong { display: block; font-size: 26px; font-weight: 600; letter-spacing: -.03em; margin-top: 5px; }
+.explore-selection strong small { font-size: 13px; font-weight: 400; letter-spacing: 0; margin-left: 6px; }
+.explore-selection span { display: block; font-size: 12px; line-height: 1.6; color: #536572; margin-top: 3px; }
+.explore-selection span.short { color: #a34a30; }
+.explore-selection .selection-cash { color: #647681; font-size: 11px; }
+.selection-actions { display: flex; align-items: flex-end; flex-direction: column; gap: 5px; flex-shrink: 0; }
+.selection-actions .text-button { font-size: 12px; }
+.selection-actions .text-button svg { width: 14px; }
+.explore-context { border-top: 1px solid #edf0f2; padding: 10px 22px; background: #fafcfc; }
+.explore-context .living-context-line { margin: 0; }
+.explore-context .notice { margin-top: 8px; }
+.explore-details > summary, .income-range-notes > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #536572; font-size: 13px; padding: 16px 20px; list-style: none; }
+.explore-details > summary::-webkit-details-marker, .income-range-notes > summary::-webkit-details-marker { display: none; }
+.explore-details summary svg, .income-range-notes summary svg { width: 15px; }
+.explore-details[open] > summary svg, .income-range-notes[open] > summary svg { transform: rotate(180deg); }
+.explore-details > div { padding: 0 20px 20px; }
+.explore-details .income-thresholds { border-top: none; padding-top: 0; margin-top: 0; }
+.explore-details .footnote + .footnote { margin-top: 10px; }
+.explore-details .metric-select { justify-content: flex-start; margin-top: 16px; }
+.explore-details .metric-select select { width: auto; }
+.curve-panel { padding: 0 22px 15px; }
+.curve-price { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px; color: #536572; margin-bottom: 12px; }
+.curve-price .number-field { width: 185px; }
+.curve-price .number-control { font-size: 16px; text-align: right; padding: 7px 0; }
+.income-curve { min-width: 0; }
+.income-curve svg { display: block; width: 100%; overflow: visible; }
+.income-curve text { fill: #536572; font-size: 12px; }
+.curve-frame { fill: none; stroke: #e1e8eb; }
+.curve-zero { stroke: #81939b; stroke-width: 1; }
+.curve-cushion { stroke: #687d85; stroke-width: 1; stroke-dasharray: 5 4; }
+.curve-reference-label { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.income-curve .curve-value-label { fill: #192f40; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+.curve-line { fill: none; stroke: #147d70; stroke-width: 2.5; }
+.curve-selection-line { stroke: #d1dce0; stroke-width: 1; }
+.curve-marker { fill: #192f40; stroke: #fff; stroke-width: 2; }
+.curve-hit { fill: transparent; touch-action: pan-y; cursor: crosshair; }
+.curve-income-control { display: block; font-size: 12px; color: #536572; padding: 4px 0 0; }
+.curve-income-control > span { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.curve-income-control strong { color: #192f40; font-weight: 600; font-size: 14px; }
+.curve-income-control input { display: block; width: 100%; min-height: 32px; margin: 4px 0 0; accent-color: #147d70; cursor: pointer; }
+.income-range-card .section-heading { margin-bottom: 0; }
+.income-range-card .income-cases { margin-top: 16px; }
+.income-range-card .notice { margin-top: 14px; }
+.income-range-notes { margin-top: 14px; }
+.income-range-notes > summary { padding: 0; font-size: 12px; justify-content: flex-start; }
+.income-range-notes .income-thresholds { margin-top: 14px; }
+.income-range-disclosure .section-heading { align-items: center; margin-bottom: 16px; }
+.income-range-disclosure .section-heading p { margin: 0; }
+.income-range-disclosure .range-footnote { margin-top: 12px; }
+.budget-answer .answer-explanation { margin-top: 17px; }
+.compact-kpis .metric-card { padding: 18px 20px; }
+.compact-kpis .metric-card > strong { font-size: 28px; margin: 7px 0; }
+.compact-kpis .metric-card > p { font-size: 11px; }
+@media (max-width: 767px) {
+  .explore-heading { gap: 12px; }
+  .explore-heading h1 { font-size: 26px; }
+  .explore-switch button { padding: 8px 10px; font-size: 12px; }
+  .explore-chart-heading { padding: 16px 16px 12px; flex-wrap: wrap; gap: 12px; }
+  .explore-chart-heading h2 { font-size: 16px; }
+  .explore-actions { gap: 6px; }
+  .explore-actions .button { min-height: 34px; padding: 6px 9px; font-size: 11px; }
+  .explore-chart .affordability-grid th:first-child { min-width: 74px; }
+  .explore-chart .affordability-grid td button { min-width: 85px; }
+  .explore-chart .grid-scroll { max-height: 380px; }
+  .cash-scale { padding: 10px 16px 12px; }
+  .cash-scale-values i { width: 64px; }
+  .curve-panel { padding: 0 16px 12px; }
+  .curve-price { font-size: 12px; }
+  .curve-price .number-field { width: 155px; }
+  .explore-selection { padding: 14px 16px; flex-wrap: wrap; gap: 12px; }
+  .selection-actions { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .selection-actions .button { font-size: 12px; }
+  .explore-context { padding: 9px 16px; }
+  .compact-kpis { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+  .compact-kpis .metric-card { padding: 13px 12px; }
+  .compact-kpis .metric-card > span { font-size: 11px; line-height: 1.6; display: block; }
+  .compact-kpis .metric-card > strong { font-size: 21px; }
+  .compact-kpis .metric-card > p { line-height: 1.5; }
+  .budget-answer { padding: 22px; }
+  .budget-answer .ceiling-value { margin: 10px 0 6px; }
+  .budget-answer .answer-foot { margin-top: 14px; }
+}
+@media (max-width: 480px) {
+  .compact-kpis { grid-template-columns: 1fr; gap: 0; border: 1px solid #dfe6e8; border-radius: 12px; overflow: hidden; background: white; }
+  .compact-kpis .metric-card { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; border: 0; border-radius: 0; padding: 14px 16px; box-shadow: none; }
+  .compact-kpis .metric-card + .metric-card { border-top: 1px solid #e5ebed; }
+  .compact-kpis .metric-card > span { align-self: center; font-size: 12px; }
+  .compact-kpis .metric-card > strong { margin: 0; font-size: 22px; }
+  .compact-kpis .metric-card > p { grid-column: 1 / -1; }
 }

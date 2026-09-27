@@ -76,6 +76,9 @@ export function computeGrid(
   const breakEvenIncomes = housingByPrice.map((housing) =>
     computeBreakEvenIncome(baseInputs, housing.housing_total_monthly),
   );
+  const cushionIncomes = housingByPrice.map((housing) =>
+    computeBreakEvenIncome(baseInputs, housing.housing_total_monthly, config.surplus_threshold),
+  );
 
   // Combine into grid
   const cells: GridCell[][] = incomes.map((income, i) => {
@@ -107,5 +110,5 @@ export function computeGrid(
     });
   });
 
-  return { incomes, prices, cells, break_even_incomes: breakEvenIncomes };
+  return { incomes, prices, cells, break_even_incomes: breakEvenIncomes, cushion_incomes: cushionIncomes };
 }

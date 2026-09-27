@@ -7,6 +7,7 @@ import { fmtCurrency, fmtRate, fmtPriceCeiling } from '../shared/formatters.ts';
 import { FormattedNumberInput } from '../shared/FormattedNumberInput.tsx';
 import { FamilyComparison, PlanContext } from '../FamilyComparison.tsx';
 import { InputReviewCue } from '../shared/InputReviewCue.tsx';
+import { IncomeRangeCard } from '../IncomeRangeCard.tsx';
 
 export function BudgetView() {
   const { inputs, gridConfig, purchasePlan, updateInput, setCashDialogOpen, showBaseline, selectCell, setActiveView, focusInputs } = useAppContext();
@@ -19,17 +20,16 @@ export function BudgetView() {
   const cashUnchecked = purchasePlan.cash_entered || purchasePlan.available_cash > 0 ? 'Upfront cash not included' : 'Upfront cash not entered';
   const prices = Array.from(new Set([Math.max(0, inputs.home_price - 100_000), inputs.home_price, inputs.home_price + 100_000]));
   return <div className="view-stack">
-    <div className="view-heading"><div><h1>Your budget</h1><p>A home that leaves room for the life you want.</p></div><span className="quiet-label">Monthly planning estimate</span></div>
-    <InputReviewCue />
+    <div className="view-heading"><div><h1>Your budget</h1></div><span className="quiet-label">Monthly planning estimate</span></div>
+    <InputReviewCue compact />
     <section className="budget-hero card" aria-label="Budget result">
       <div className="budget-answer">
         <h2 className="result-label">Estimated home-price limit</h2>
         <div className="ceiling-value" data-testid="budget-ceiling">{fmtPriceCeiling(budget.ceiling)}</div>
-        <p className="answer-caption">{budget.ceiling <= 0 ? 'Your budget inputs leave no room for a home purchase.' : Number.isFinite(budget.ceiling) ? `${provisional ? 'Before mortgage insurance' : 'Upper limit'} · rounded down to the nearest $1,000` : 'Your inputs include no price-dependent cost.'}</p>
-        <div className="answer-rule" />
+        <p className="answer-caption">{budget.ceiling <= 0 ? 'No room for a purchase with these inputs.' : Number.isFinite(budget.ceiling) ? `At ${fmtCurrency(income)}/year expected income${provisional ? ' · Before mortgage insurance' : ''}` : 'Your inputs include no price-dependent cost.'}</p>
         <p className="answer-explanation">{budget.limitingFactor === 'cash'
-          ? <>Your upfront cash sets this limit after closing, moving, and the reserves you want to keep.</>
-          : <>Protects your living costs, savings, and <strong>{fmtCurrency(gridConfig.surplus_threshold)}/mo cushion.</strong></>}</p>
+          ? <>Limited by your upfront cash after costs and reserves.</>
+          : <>Keeps your spending, savings, and <strong>{fmtCurrency(gridConfig.surplus_threshold)}/mo cushion.</strong></>}</p>
         <PlanContext compact />
         <div className="answer-foot"><span className={`status-dot ${purchasePlan.enabled ? '' : 'neutral'}`} />{purchasePlan.enabled ? 'Upfront cash included in this limit' : cashUnchecked}</div>
       </div>
@@ -43,8 +43,9 @@ export function BudgetView() {
       </div>
     </section>
     {provisional && <div className="notice">Mortgage insurance is not included below 20% down. The price limit and monthly surplus are provisional until that cost is accounted for.</div>}
+    <IncomeRangeCard />
     <section className="card priorities" aria-label="Monthly budget allocation">
-      <div className="section-heading"><div><h2>How your monthly budget adds up</h2><p>Start with take-home, then protect your priorities.</p></div><div className="take-home"><strong>{fmtCurrency(budget.spendable)}</strong><span>/mo take-home</span></div></div>
+      <div className="section-heading"><div><h2>How your budget adds up</h2></div><div className="take-home"><strong>{fmtCurrency(budget.spendable)}</strong><span>/mo take-home</span></div></div>
       <div className="allocation-grid">
         <div><span className="allocation-marker living" /><span>− Living costs</span><strong>{fmtCurrency(inputs.living_expenses_monthly)}</strong><small>Everyday life & family</small></div>
         <div><span className="allocation-marker savings" /><span>− After-tax savings</span><strong>{fmtCurrency(inputs.after_tax_retirement_monthly)}</strong><small>Investing & other goals</small></div>
@@ -73,6 +74,6 @@ export function BudgetView() {
       })}</div>
       <div className="insight-row"><ArrowTrendingUpIcon /><p>Another <strong>$100K of home</strong> uses <strong>{fmtCurrency(budget.costPer100K)}/mo</strong> and {fmtCurrency(100_000 * inputs.down_payment_pct)} more down. Another <strong>$10K in annual wages</strong> adds about <strong>{fmtCurrency(raiseBenefit)}/mo</strong> after modeled taxes.</p></div>
     </section>
-    <details className="estimate-details"><summary>About this estimate<ChevronDownIcon /></summary><p>{inputs.down_payment_pct * 100}% down · {fmtRate(inputs.apr)} mortgage rate · {inputs.term_years} years · {inputs.state} taxes. Standard deduction and annual wages spread evenly across months. Insurance and maintenance scale with home price. Savings are amounts you enter; retirement readiness is not assessed. {purchasePlan.enabled ? 'Upfront costs use your entered estimates.' : 'Available cash is not included in this price limit.'}</p></details>
+    <details className="estimate-details"><summary>About this estimate<ChevronDownIcon /></summary><p>{inputs.down_payment_pct * 100}% down · {fmtRate(inputs.apr)} mortgage rate · {inputs.term_years} years · {inputs.state} taxes. Price limit rounded down to $1,000. Standard deduction and annual wages spread evenly across months. Insurance and maintenance scale with home price. Savings are amounts you enter; retirement readiness is not assessed. {purchasePlan.enabled ? 'Upfront costs use your entered estimates.' : 'Available cash is not included in this price limit.'}</p></details>
   </div>;
 }

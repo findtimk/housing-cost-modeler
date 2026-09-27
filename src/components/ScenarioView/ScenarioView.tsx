@@ -28,17 +28,17 @@ export function ScenarioView() {
   return <div className="view-stack">
     <button className="text-button back-link" onClick={() => setActiveView(returnView)}><ArrowLeftIcon />{returnView === 'grid' ? 'Back to Explore' : 'Back to Your budget'}</button>
     <div className="view-heading"><div><p className="eyebrow">{isBaseline ? 'Your budget inputs' : 'Exploring a scenario'}</p><h1>Home breakdown</h1><p>{fmtCurrency(scenarioInputs.home_price)} home · {fmtCurrency(income)} annual income</p></div><button className="button" onClick={toggleAudit}><CalculatorIcon />Show calculations</button></div>
-    <InputReviewCue />
-    <PlanContext />
+    <InputReviewCue compact />
+    <PlanContext compact />
     {!isBaseline && <div className="scenario-banner"><div><strong>This is a what-if scenario</strong><p>Your budget inputs stay at {fmtCurrency(baselineIncome)} income and a {fmtCurrency(inputs.home_price)} home.</p></div><button className="button small" onClick={() => { setInputs(scenarioInputs); showBaseline(); }}>Use these budget inputs</button></div>}
-    <div className="scenario-kpis">
+    <div className="scenario-kpis compact-kpis">
       <div className="card metric-card"><span>Left at this home price / month</span><strong>{fmtCurrency(r.surplus_monthly)}</strong><p className={`fit-status ${b.monthlyFits ? 'fits' : 'short'}`}>{b.monthlyFits ? `${fmtCurrency(b.monthlyGap)} above your cushion` : `${fmtCurrency(-b.monthlyGap)} below your cushion`}</p></div>
       <div className="card metric-card"><span>Total housing / month</span><strong>{fmtCurrency(r.housing.housing_total_monthly)}</strong><p>Mortgage, tax, insurance, HOA & maintenance</p></div>
       <div className="card metric-card"><span>Income to keep your cushion</span><strong>{Number.isFinite(requiredIncome) ? fmtCurrency(requiredIncome) : 'Above $20M'}</strong><p>Annual wages at this earner split; rounded up to $1,000</p></div>
     </div>
     {scenarioInputs.down_payment_pct < 0.2 && <div className="notice">Mortgage insurance is not modeled below 20% down. These monthly results are provisional.</div>}
     <div className="breakdown-grid">
-      <section className="card ledger"><div className="section-heading"><div><h2>Your monthly cash flow</h2><p>Every commitment counted once.</p></div></div>
+      <section className="card ledger"><div className="section-heading"><div><h2>Your monthly cash flow</h2></div></div>
         <Row label="Gross wages" value={r.gross_monthly} />
         <Row label="− Estimated taxes" value={r.tax.taxes_monthly} />
         <Row label="− Pre-tax retirement" value={scenarioInputs.pre_tax_retirement_monthly} />
@@ -67,6 +67,6 @@ export function ScenarioView() {
         <p className="field-help">Child costs include any education savings entered in Family & lifestyle. Keep those amounts separate from After-tax savings.</p>
       </> : <p>Manual estimate. Open Family & lifestyle to itemize your living costs.</p>}</div></details>
     </div>
-    <p className="footnote">Break-even income is {Number.isFinite(breakEven) ? fmtCurrency(breakEven) : 'above $20M'} per year with $0 left over. Keeping your {fmtCurrency(gridConfig.surplus_threshold)}/mo cushion requires {Number.isFinite(requiredIncome) ? fmtCurrency(requiredIncome) : 'more than $20M'}. Savings are held at your entered amounts; retirement readiness is not assessed.</p>
+    <details className="estimate-details"><summary>Income thresholds & assumptions</summary><p>Break-even income is {Number.isFinite(breakEven) ? fmtCurrency(breakEven) : 'above $20M'} per year with $0 left over. Keeping your {fmtCurrency(gridConfig.surplus_threshold)}/mo cushion requires {Number.isFinite(requiredIncome) ? fmtCurrency(requiredIncome) : 'more than $20M'}. Savings are held at your entered amounts; retirement readiness is not assessed.</p></details>
   </div>;
 }

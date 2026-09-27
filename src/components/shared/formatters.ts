@@ -8,6 +8,12 @@ export function fmtCurrency(value: number): string {
   }).format(Math.round(value));
 }
 
+/** One signed, whole-dollar amount for compact cash-flow comparisons. */
+export function fmtSignedCurrency(value: number): string {
+  const rounded = Math.round(value);
+  return `${rounded > 0 ? '+' : rounded < 0 ? '−' : ''}${fmtCurrency(Math.abs(rounded))}`;
+}
+
 /** Format as currency with cents. */
 export function fmtCurrencyExact(value: number): string {
   return new Intl.NumberFormat('en-US', {

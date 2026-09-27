@@ -5,6 +5,7 @@ import { DEFAULT_GRID_CONFIG, createDefaultInputs, migrateInputs } from '../comp
 import { normalizeFamilyInputs } from '../engine/familyPlanning.ts';
 import { DEFAULT_PURCHASE_PLAN, gridAroundBaseline, migratePurchasePlan, validateGridConfig } from '../engine/planningEngine.ts';
 import { resolveInputReviewStatus, type InputReviewStatus } from '../engine/inputReview.ts';
+import { EMPTY_INCOME_RANGE, migrateIncomeRange } from '../engine/incomeRange.ts';
 
 function readSaved(key: string): unknown {
   try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; }
@@ -24,8 +25,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return saved && !validateGridConfig(candidate) ? candidate : gridAroundBaseline(inputs, DEFAULT_GRID_CONFIG.surplus_threshold);
   });
   const [purchasePlan, setPurchasePlan] = useState(() => migratePurchasePlan(readSaved('home-affordability-purchase-plan')));
+  const [incomeRange, setIncomeRange] = useState(() => migrateIncomeRange(readSaved('home-affordability-income-range')));
   const [activeView, setView] = useState<ActiveView>('budget');
   const [selectedCell, setSelectedCell] = useState<{ income: number; price: number; origin: 'budget' | 'grid' } | null>(null);
+  const [exploreView, setExploreView] = useState<'matrix' | 'curve' | null>(null);
+  const setExploreSelection = useCallback((selection: { income: number; price: number } | null) => {
+    setSelectedCell(selection ? { ...selection, origin: 'grid' } : null);
+  }, []);
   const [auditOpen, setAuditOpen] = useState(false);
   const [inputDrawerOpen, setInputDrawerOpen] = useState(false);
   const [inputFocus, setInputFocus] = useState<{ section: string; request: number } | null>(null);
@@ -41,6 +47,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => save('home-affordability-inputs', inputs), [inputs]);
   useEffect(() => save('home-affordability-grid-config', gridConfig), [gridConfig]);
   useEffect(() => save('home-affordability-purchase-plan', purchasePlan), [purchasePlan]);
+  useEffect(() => save('home-affordability-income-range', incomeRange), [incomeRange]);
   const setInputs = useCallback((next: ScenarioInputs) => setInputsState(normalizeFamilyInputs(next)), []);
   const updateInput = useCallback(<K extends keyof ScenarioInputs>(key: K, value: ScenarioInputs[K]) => {
     setInputsState(prev => normalizeFamilyInputs({ ...prev, [key]: value }));
@@ -63,9 +70,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const next = createDefaultInputs();
     setInputsState(next); setGridConfigState(gridAroundBaseline(next, DEFAULT_GRID_CONFIG.surplus_threshold));
     setPurchasePlan({ ...DEFAULT_PURCHASE_PLAN }); setSelectedCell(null); setAuditOpen(false);
+    setIncomeRange({ ...EMPTY_INCOME_RANGE }); setExploreView(null);
     setInputReviewStatus('example');
   }, []);
-  return <AppContext.Provider value={{ inputs, gridConfig, purchasePlan, activeView, selectedCell, auditOpen,
+  return <AppContext.Provider value={{ inputs, gridConfig, purchasePlan, incomeRange, setIncomeRange, activeView, selectedCell, auditOpen, setExploreSelection, exploreView, setExploreView,
     inputDrawerOpen, inputFocus, focusInputs, gridConfigOpen, expenseBuilderOpen, setInputs, updateInput, setGridConfig, updateGridConfig,
     setPurchasePlan, setActiveView, selectCell, showBaseline, toggleAudit, resetDefaults, setInputDrawerOpen,
     toggleGridConfig, setExpenseBuilderOpen, cashDialogOpen, setCashDialogOpen, inputReviewStatus, markInputsReviewed }}>{children}</AppContext.Provider>;

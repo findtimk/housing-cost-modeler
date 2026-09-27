@@ -145,6 +145,8 @@ export interface GridResult {
   cells: GridCell[][];
   /** Per price column: minimum household income where surplus >= 0 (Infinity if unreachable). */
   break_even_incomes: number[];
+  /** Per price column: household income needed to preserve the configured cushion. */
+  cushion_incomes: number[];
 }
 
 export interface GridConfig {

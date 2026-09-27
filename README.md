@@ -34,7 +34,15 @@ The tests cover tax and housing formulas, published golden scenarios, per-earner
 4. **How family changes affect your budget:** a collapsed comparison of Today and Future family. Expanding shows each snapshot's limit and surplus at the same tested home price, plus the difference in monthly living costs. Selecting a snapshot updates every result view.
 5. **Compare home prices:** three nearby prices, the cost of another $100K of home, and the after-tax effect of another $10K in annual wages.
 
-**Explore** varies annual household income and price while holding other budget inputs fixed. **Breakdown** explains the current inputs or a selected what-if; using that what-if as the budget inputs is an explicit action.
+**Explore** varies annual household income and price while holding other budget inputs fixed. **Price × income** shows one signed monthly cash amount per cell, with continuous shading for magnitude. Selecting a cell updates a shared detail panel with its cushion margin and upfront-cash status. **One home** plots monthly cash against income, with zero and cushion reference lines, a selected-point label, an editable home price, and a keyboard-accessible income slider. It is the default on phones. **Full breakdown** opens the selected scenario; exploring alone leaves budget inputs unchanged.
+
+**Breakdown** explains the current inputs or a selected what-if. Using a what-if as the budget inputs is an explicit action. Tax details, living costs, and income thresholds expand on demand.
+
+**If income changes** compares expected wages from the budget with user-entered dependable wages and a lower-income year. Each earner has separate amounts, so a one-earner income loss gets that earner's tax treatment. There are no inferred downside amounts. Your budget shows the comparison directly; Explore keeps it in a collapsed **Your income range** section. Selecting a home price recomputes all three cases at that price while keeping the saved household income range explicit.
+
+The income-range editor applies only on **Apply range**. Cancel and Escape discard drafts. Missing amounts differ from explicit $0. Each earner's lower-income wages must be no higher than dependable wages, and dependable wages no higher than expected wages. If expected wages change and invalidate the saved range, results request review without overwriting those amounts. The range saves locally, can be cleared, and is cleared when resetting to examples.
+
+Grid color varies continuously with dollars left, rather than changing abruptly at the cushion. Signed amounts keep the chart interpretable without color. The selected scenario's income-for-cushion and break-even figures sit in **Thresholds & assumptions**, along with alternate ratio metrics. Thresholds use the current earner proportions and round up to $1,000. A budget shortfall means the entered spending and savings plan does not balance; a positive cell is not an assessment of income reliability. Income ranges use annualized wages and do not model bonus/equity payment timing or forecast the likelihood of an income drop.
 
 **Family & lifestyle** edits children, life stages, care arrangements, individual costs, and shared living costs. Editing an inactive snapshot does not select it. The family comparison shows two limits and their monthly-cost difference, without introducing a third combined price limit.
 
@@ -49,6 +57,8 @@ The upfront-cash dialog keeps changes in a draft until **Apply cash check**. Ope
 - `src/engine/familyCosts.ts` and `familyPlanning.ts`: per-child costs, count restoration, saved-snapshot migration, and comparisons through the same budget engine.
 - `src/engine/cashDraft.ts`: validation, preview, and explicit application of upfront-cash drafts.
 - `src/engine/inputReview.ts`: example/saved/reviewed metadata resolution, separate from financial inputs.
+- `src/engine/incomeRange.ts`: saved income ranges, draft validation, per-earner scenario comparisons, and income thresholds through the existing budget engine.
+- `src/engine/exploreEngine.ts`: income-curve sampling through the same scenario engine, chart bounds, and continuous cash colors.
 - `src/components/`: three result views, shared budget inputs, dialogs, and formatted inputs.
 - `src/context/`: provider, stable context object, and consumer hook are separate so hot reload preserves the context boundary.
 - `src/__tests__/`: financial and regression tests.

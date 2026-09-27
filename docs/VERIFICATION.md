@@ -1,3 +1,52 @@
+# Explore visual simplification — verified
+
+September 27, 2026. Local preview at `http://127.0.0.1:5197/`. This checkpoint supersedes the earlier grid layout below. No dependencies or underlying tax/housing formulas changed.
+
+## Automated checks
+
+- `npm test`: **299 tests across 12 files**. Eleven new tests check curve/grid agreement, unequal earner proportions and deductions, exact selected incomes, selections outside the configured range, a single-income range, zero-wage fallback, price changes without input mutation, chart bounds, continuous colors, and signed-dollar rounding.
+- `npm run build`, `npm run lint`, and `git diff --check`: passed.
+
+## Browser checks
+
+- Reviewed Budget, Explore, and Breakdown at desktop width; reviewed phone charts at 390×844 and 320×740. No document-level horizontal overflow at 320px.
+- Each matrix cell has one signed amount. Click selects in place; arrow keys update the selection with one tab stop and one selected cell.
+- From the example $400K income / $1.4M home, one slider arrow changes income to $401K and monthly cash from $2,916 to $2,977. Changing the explored price to $1.7M gives $1,025; Full breakdown agrees and explicitly retains the original $400K / $1.4M budget inputs. Back to Explore retains the scenario. Your inputs returns the chart to the baseline.
+- The one-home chart is the default on phones. Selected-point labels, zero/cushion references, home-price input, and income slider remain readable at narrow widths. A custom single-income range shows the point and disables the slider without invalid geometry.
+- Chart choice and selection survive a round trip through Breakdown. Resetting to Your inputs remains at the baseline after navigating away and back; exploration state does not persist into saved financial inputs.
+- An isolated `localhost` origin was used for saved income-range edits. The shortened Budget comparison and collapsed Explore summary agree: $250K lower-income wages show $5,592 short, $350K dependable wages show $17 short, and $400K expected wages show $2,916 left. Expanded cards fit at 320px.
+- Thresholds expand on demand and show $385K for the $2K cushion and $351K for zero cash left at the example home. The alternate PITIA metric still shows 24% at the baseline.
+- Temporary viewport overrides were reset after browser checks; the user preview remains running on Explore.
+
+---
+
+# Income sensitivity and income-range check — verified
+
+September 26, 2026. Local implementation, with a preview at `http://127.0.0.1:5197/`. No dependencies or underlying tax/housing formulas changed.
+
+## Automated checks
+
+- `npm test`: **288 tests across 11 files**. The 28 new income-range tests cover missing versus zero wages, malformed persistence/drafts, per-earner ordering, changed expected wages, fixed-income scenarios, one-earner loss, savings protection, the four monthly-cushion outcomes, upfront-cash independence, selected-price recalculation, and agreement with grid/solver thresholds.
+- `npm run build`, `npm run lint`, and `git diff --check`: passed.
+
+## Browser checks
+
+Verified against an isolated preview origin using example inputs; no existing saved-user origin was edited.
+
+- Empty fields and an earner's dependable wages above expected wages block Apply with accessible field errors.
+- Applying $360K dependable and $300K lower-income totals at the $400K / $1.4M example shows $533 and −$2,770 monthly cash flow, while preserving the original $2,916 surplus and $1,540,000 displayed price ceiling.
+- Applied ranges survive reload. Cancel and Escape discard drafts, and Escape restores focus. Explicit $0 wages apply successfully.
+- Explore shows dollar cushion margins and the separate income-for-cushion row. Arrow-key navigation remains functional.
+- Selecting the $425K / $1.5M cell shows its $3,788 surplus and recomputes the saved expected-income range at $1.5M ($2,265 left at the budget's $400K expected wages). Copy explicitly identifies the saved expected wages when the what-if income differs.
+- Lowering expected wages beneath a saved dependable amount requests review and retains the saved range. Restoring expected wages restores the comparison.
+- Tab wraps inside the dialog. Clear range persists through reload. Test edits were cleared and expected wages restored before delivery.
+- Visual checks at 1280×720/800, 390×844, and 320×740 covered the comparison card and editor. The dialog keeps its footer visible while fields scroll. A hidden grid caption was contained within the grid card to remove an extra document scrollbar; the 320px grid now has no document-level overflow.
+- Final reload produced no browser warnings or errors. The temporary viewport override was reset.
+
+The check holds spending/savings fixed, uses annual wages, and does not predict income or model variable-pay timing. Monthly resilience and upfront cash remain distinct. The selected home-price limit still uses expected income; the new comparison explains its dependence on that income.
+
+---
+
 # First-use UX reorganization — verified
 
 September 20, 2026. Implemented the approved first-use review on top of the family iteration. No financial formulas or dependencies changed. This checkpoint includes family planning and the first-use UX changes.

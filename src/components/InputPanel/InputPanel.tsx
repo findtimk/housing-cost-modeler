@@ -49,7 +49,7 @@ export function InputPanel() {
     <Section title="Household income" summary={`${fmtCurrency(income)} / year`} open>
       <Field label="Earner 1 · annual wages"><FormattedNumberInput value={inputs.earner1_wages_annual} onChange={v => updateInput('earner1_wages_annual', v)} prefix="$" max={20_000_000} /></Field>
       <Field label="Earner 2 · annual wages"><FormattedNumberInput value={inputs.earner2_wages_annual} onChange={v => updateInput('earner2_wages_annual', v)} prefix="$" max={20_000_000} /></Field>
-      <p className="field-help">Use income you want the home to work on. Enter 0 for an earner without wages. Taxes use each person’s actual share.</p>
+      <p className="field-help">Include bonuses and equity income you expect to use. Enter 0 for an earner with no wages.</p>
     </Section>
     <Section title="Living costs & savings" summary="Monthly commitments to protect" open>
       <Field label="Living costs"><FormattedNumberInput value={inputs.living_expenses_monthly} onChange={v => categoryMode ? setPendingExpense(v) : updateInput('living_expenses_monthly', v)} prefix="$" suffix="/mo" /></Field>
