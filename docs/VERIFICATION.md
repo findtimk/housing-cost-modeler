@@ -1,3 +1,54 @@
+# Job changes and lifestyle minimums
+
+December 20, 2026. This is the current checklist. Older entries below the divider are historical.
+
+## Roll back or restore
+
+The prior release is tagged locally as `rollback/pre-lifestyle-flexibility` at `6550b79`. The new interface is on `feature/lifestyle-flexibility`. There is no deployment step in these instructions.
+
+Stop the local preview before switching versions. With a clean working tree, the following opens the known baseline even if main moves later.
+
+```sh
+git switch --detach rollback/pre-lifestyle-flexibility
+npm ci
+npm run build
+npm run preview -- --host 127.0.0.1 --port 5186 --strictPort
+```
+
+Stop that preview and return to the new version with the following commands.
+
+```sh
+git switch feature/lifestyle-flexibility
+npm ci
+npm run build
+npm run preview -- --host 127.0.0.1 --port 5186 --strictPort
+```
+
+Keep the same browser origin for each version. Earlier storage keys and the new workspace are independent. Do not clear site data during the switch. For a future hosted rollback, serve the old build at the original origin and keep the same separation of storage keys.
+
+## Verification
+
+- Switched from the committed feature to the previous main at `6550b79`. All 299 original tests and the production build passed. Switched back to `3ab7745`. All 392 tests across 17 files, lint, production build and whitespace checks passed. This local rehearsal reused installed dependencies.
+- The financial suite covers fraction-of-a-dollar boundaries, zero-interest loans, taxes on retirement adjustments and 250 seeded combinations of prices, terms, wages, exemptions by state, expenses, minimums and cushions. The boundary check prices each of the three scenarios at its displayed limit and one step above, and evaluates salary thresholds one step below.
+- The React tests cover form saves and cancellation, protected categories, manually entered living costs, custom snapshots, changes to either earner, grouped undo, redo, reset, storage failures, reload, migration and preview isolation. The test environment simulates native dialogs. Keyboard, focus and rendering were also checked in the in-app browser.
+- In the browser, checked normal and adjusted budgets, the keep-all action, switching snapshots, undoing multiple edits, reloading, Escape and focus restoration, as well as the matrix and monthly ledger. At 320, 360, 390, 430, 570, 620, 768, 880, 881, 930, 1049, 1080, 1280 and 1440 CSS pixels, the document stayed within the viewport with both details open. These are emulated widths in one browser, without hardware device coverage.
+
+## Repeatable financial examples
+
+Use a 30-year loan at 6.8% with 25% down and annual property tax, insurance and maintenance rates of 1%, 0.5% and 1%. Use $0 HOA, WA joint filing, no payroll exemptions, $3,000 pre-tax retirement, $1,000 after-tax savings and $9,950 living costs per month. The $500 cushion is included in money left. Reduce $1,500 travel to $750 and $850 dining to $600. Hold earner 2 at $200,000.
+
+| Home | Household pay change | Usual left | New job left | Adjusted left | Cuts needed for cushion | Down payment |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| $1.65M | $450K to $400K | $2,577 | −$468 | $532 | $968 | $412,500 |
+| $1.95M | $500K to $450K | $3,341 | $485 | $1,485 | $15 | $487,500 |
+| $2.05M | $500K to $450K | $2,644 | −$212 | $788 | $712 | $512,500 |
+
+At $1.65M the usual, new and adjusted price limits display $1,947,000, $1,511,000 and $1,654,000. The first earner needs about $216,000 with no cuts and $200,000 at the minimums. Cutting pre-tax retirement by $500 more releases $380 per month in this case and reduces annual contributions by $6,000. The other plan and usual amounts stay unchanged.
+
+An independent arithmetic check used the discounted value of 360 payments and the federal base-tax-plus-marginal-rate formula. All six unadjusted balances above agreed with the app to the displayed dollar. The 2026 parameters were cross-checked against the [IRS joint rate table](https://www.irs.gov/irb/2025-45_IRB), [standard deduction](https://www.irs.gov/newsroom/working-families-tax-cuts-individuals-and-workers), [Additional Medicare tax](https://www.irs.gov/taxtopics/tc560), [Social Security wage base](https://www.ssa.gov/OACT/COLA/cbb.html), [Washington Paid Leave](https://paidleave.wa.gov/estimate-your-paid-leave-payments/) and [WA Cares](https://wacaresfund.wa.gov/how-it-works). No other state's effective rate was independently validated.
+
+---
+
 # Explore visual simplification — verified
 
 September 27, 2026. Local preview at `http://127.0.0.1:5197/`. This checkpoint supersedes the earlier grid layout below. No dependencies or underlying tax/housing formulas changed.
