@@ -52,33 +52,33 @@ describe('workspace edits and history', () => {
     const editor = mount();
     const initial = editor().workspace;
     for (const salary of [110_000, 115_000, 120_000]) {
-      act(() => editor().edit({ salary }, 'salary'));
-      expect(loadWorkspace(window.localStorage).salary).toBe(salary);
+      act(() => editor().edit({ pay: { ...initial.pay, 1: salary } }, 'pay1'));
+      expect(loadWorkspace(window.localStorage).pay).toEqual({ 1: salary, 2: initial.pay[2] });
     }
     act(() => editor().finish());
-    act(() => editor().edit({ salary: 130_000 }, 'salary'));
+    act(() => editor().edit({ pay: { ...initial.pay, 1: 130_000 } }, 'pay1'));
     act(() => editor().undo!());
-    expect(editor().workspace.salary).toBe(120_000);
+    expect(editor().workspace.pay[1]).toBe(120_000);
     expect(loadWorkspace(window.localStorage)).toEqual(editor().workspace);
     act(() => editor().undo!());
     expect(editor().workspace).toEqual(initial);
     expect(editor().undo).toBeUndefined();
     act(() => editor().redo!());
     act(() => editor().redo!());
-    expect(editor().workspace.salary).toBe(130_000);
+    expect(editor().workspace.pay[1]).toBe(130_000);
     expect(loadWorkspace(window.localStorage)).toEqual(editor().workspace);
     expect(editor().redo).toBeUndefined();
   });
 
   it('starts a new step for a different field and drops redo when editing an earlier state', () => {
     const editor = mount();
-    act(() => editor().edit({ salary: 150_000 }, 'salary'));
-    act(() => editor().edit({ cushion: 975 }, 'cushion'));
+    act(() => editor().edit({ pay: { ...editor().workspace.pay, 1: 150_000 } }, 'pay1'));
+    act(() => editor().edit({ pay: { ...editor().workspace.pay, 2: 0 } }, 'pay2'));
+    expect(editor().workspace.pay).toEqual({ 1: 150_000, 2: 0 });
     act(() => editor().undo!());
-    expect(editor().workspace.salary).toBe(150_000);
-    expect(editor().workspace.cushion).toBe(createWorkspace().cushion);
+    expect(editor().workspace.pay).toEqual({ 1: 150_000, 2: createWorkspace().pay[2] });
     expect(editor().redo).toBeDefined();
-    act(() => editor().edit({ earner: 2 }));
+    act(() => editor().edit({ cushion: 975 }));
     expect(editor().redo).toBeUndefined();
     expect(loadWorkspace(window.localStorage)).toEqual(editor().workspace);
   });
@@ -109,8 +109,8 @@ describe('workspace persistence', () => {
     const writes = vi.spyOn(Storage.prototype, 'setItem');
     const editor = mount();
     expect(writes).not.toHaveBeenCalled();
-    expect(editor().workspace).toMatchObject({ salary: 102_000, cushion: 780, example: false });
-    act(() => editor().edit({ floorsByScenario: { manual: { living: 4_320 } }, salary: 0 }));
+    expect(editor().workspace).toMatchObject({ pay: { 1: 102_000, 2: 0 }, cushion: 780, example: false });
+    act(() => editor().edit({ floorsByScenario: { manual: { living: 4_320 } }, pay: { 1: 0, 2: 140_000 } }));
     const custom = editor().workspace;
     act(() => editor().edit(createWorkspace()));
     expect(loadWorkspace(storage)).toEqual(createWorkspace());
@@ -133,18 +133,19 @@ describe('workspace persistence', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
       throw new DOMException('Full', 'QuotaExceededError');
     });
-    act(() => editor().edit({ salary: 87_000 }));
+    const pay = { 1: 87_000, 2: 0 };
+    act(() => editor().edit({ pay }));
     expect(editor().saved).toBe(false);
-    expect(editor().workspace.salary).toBe(87_000);
+    expect(editor().workspace.pay).toEqual(pay);
     expect(loadWorkspace(window.localStorage)).toEqual(previous);
     act(() => editor().edit({ cushion: 1_850 }));
     expect(editor().saved).toBe(true);
-    expect(loadWorkspace(window.localStorage)).toEqual({ ...previous, salary: 87_000, cushion: 1_850 });
+    expect(loadWorkspace(window.localStorage)).toEqual({ ...previous, pay, cushion: 1_850 });
   });
 
   it('never writes after a failed read, even if storage later becomes accessible', () => {
     const storage = window.localStorage;
-    const previous = { ...createWorkspace(), example: false, salary: 93_000 };
+    const previous = { ...createWorkspace(), example: false, pay: { 1: 93_000, 2: 75_000 } };
     saveWorkspace(storage, previous);
     const writes = vi.spyOn(Storage.prototype, 'setItem');
     const reads = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
@@ -154,8 +155,8 @@ describe('workspace persistence', () => {
     expect(editor().saved).toBe(false);
     expect(editor().workspace).toEqual(createWorkspace());
     reads.mockRestore();
-    act(() => editor().edit({ salary: 104_000 }));
-    expect(editor().workspace.salary).toBe(104_000);
+    act(() => editor().edit({ pay: { 1: 104_000, 2: 0 } }));
+    expect(editor().workspace.pay).toEqual({ 1: 104_000, 2: 0 });
     act(() => editor().undo!());
     expect(editor().saved).toBe(false);
     expect(writes).not.toHaveBeenCalled();

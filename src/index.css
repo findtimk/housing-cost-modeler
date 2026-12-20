@@ -16,7 +16,7 @@ svg { width: 18px; height: 18px; }
 small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; font-weight: 450; margin-top: 2px; }
 .wrap { width: min(1120px, 94%); margin-inline: auto; }
 .line, .bar-content, .brand, .tools, .saved, .workspace-heading > div, .sheet h2, .price-control,
-.price-steps, .household-line, .dial-label, .salary-insight h3, .settings-actions {
+.price-steps, .dial-label, .salary-insight h3, .settings-actions {
   display: flex; align-items: center; gap: 9px;
 }
 .line, .bar-content, .price-control { justify-content: space-between; }
@@ -70,15 +70,16 @@ small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; 
 .home-cost { display: flex; gap: 6px 20px; flex-wrap: wrap; font-size: 13px; font-weight: 450; color: var(--muted); }
 .home-cost b { margin-left: 3px; color: var(--ink); font-weight: 610; }
 .job-line, .cushion-line { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; }
-.pick-earner { position: relative; max-width: 56%; }
-.pick-earner select { appearance: none; width: 100%; padding: 7px 31px 7px 11px; color: var(--pine); border-radius: 8px; background: #eff5f2; font-size: 13px; font-weight: 590; cursor: pointer; }
-.pick-earner svg { position: absolute; width: 14px; right: 10px; top: calc(50% - 9px); pointer-events: none; }
-.salary-line { margin-top: 12px; }
-.salary-line .numeric, .cushion-line .numeric { width: 126px; }
-.household-line { font-size: 13px; font-weight: 420; color: var(--muted); gap: 6px; flex-wrap: wrap; justify-content: space-between; }
-.household-line span { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.household-line svg { width: 15px; }
-.household-line strong { color: var(--ink); font-weight: 590; }
+.pay-row {
+  display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr) 126px;
+  align-items: center; gap: 14px; margin-top: 14px;
+}
+.pay-row small { white-space: nowrap; }
+.cushion-line .numeric { width: 126px; }
+.income-summary { background: var(--soft); color: var(--pine); padding: 12px 14px; margin-top: 16px; border-radius: 10px; font-size: 14px; font-weight: 590; }
+.income-summary .line { flex-wrap: wrap; gap: 2px 8px; }
+.income-summary output { font-size: 21px; font-weight: 650; letter-spacing: -.03em; }
+.income-context { font-size: 12px; font-weight: 460; color: #43665c; margin-top: 3px; }
 .dial-range {
   appearance: none; display: block; cursor: pointer; width: 100%; height: 36px; min-width: 0;
   background: linear-gradient(to right, #16816b var(--fill), #dce6e3 var(--fill)) center / 100% 5px no-repeat;
@@ -87,7 +88,6 @@ small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; 
 .dial-range::-moz-range-thumb { width: 14px; height: 14px; border: 2px solid #0a7965; border-radius: 50%; box-shadow: 0 1px 4px #0c40372b; background: white; }
 .dial-range:hover { filter: brightness(.96); }
 .dial-range:disabled { opacity: .45; cursor: default; }
-.home-controls .dial-range { margin-block: 2px 1px; }
 
 /* Spending and savings */
 .lifestyle { grid-area: floor; }
@@ -136,7 +136,15 @@ small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; 
 .salary-insight { background: var(--soft); padding: 15px 17px; margin-top: 7px; color: #204a40; border-radius: 11px; }
 .salary-insight h3 { color: var(--pine); font-size: 16px; letter-spacing: -.015em; }
 .salary-insight svg { width: 21px; height: 21px; color: var(--accent); }
-.salary-insight p { font-size: 14px; line-height: 1.5; margin-top: 6px; }
+.salary-insight p { font-size: 13px; line-height: 1.5; margin-top: 5px; }
+.comparison .salary-insight table { margin-top: 11px; table-layout: auto; }
+.salary-insight thead th { color: #43665c; }
+.salary-insight tbody tr { border-color: #d6e6de; }
+.comparison .salary-insight tbody :is(th, td) { font-size: 13px; padding-block: 7px; }
+.salary-insight tbody tr:last-child :is(th, td) { padding-bottom: 0; }
+@media (max-width: 470px) {
+  .salary-insight .pay-room { display: none; }
+}
 .model-notes { margin: 19px auto 30px; text-align: center; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .mobile-result { display: none; }
 
@@ -258,11 +266,25 @@ body:has(dialog[open]) { overflow: hidden; }
   .example { font-size: 11px; padding-inline: 6px; }
   .family-total-strip strong { font-size: 19px; }
   .sheet h2 { font-size: 15px; }
-  .sheet .text-button, .home-cost, .pick-earner select { font-size: 12px; }
-  .dial-label svg, .job-line svg:not(.pick-earner svg) { display: none; }
+  .sheet .text-button, .home-cost { font-size: 12px; }
+  .dial-label svg, .job-line svg { display: none; }
   .comparison :is(td, th) { overflow-wrap: anywhere; }
   .comparison table { table-layout: fixed; }
   .comparison tbody td, .comparison tbody th { font-size: 12px; }
   .comparison small { font-size: 11px; }
   .dial-head, .dial-row { grid-template-columns: minmax(0,1fr) 85px 66px; gap: 0 7px; }
+}
+@media (max-width: 570px) {
+  .pay-row { grid-template-columns: 94px minmax(0, 1fr) 114px; gap: 9px; }
+  .pay-row .number-field { padding-inline: 7px; }
+  .income-summary { font-size: 13px; padding: 10px; }
+  .income-summary output { font-size: 19px; }
+  .job-line .text-button svg { display: none; }
+}
+@media (max-width: 380px) {
+  .pay-row { grid-template-columns: minmax(0,1fr) 120px; gap: 0; }
+  .pay-row + .pay-row, .income-summary { margin-top: 5px; }
+  .pay-row .dial-range { grid-column: 1 / -1; grid-row: 2; }
+  .income-summary { font-size: 12px; }
+  .income-summary output { font-size: 17px; }
 }

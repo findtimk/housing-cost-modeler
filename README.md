@@ -17,12 +17,12 @@ For a production preview, run `npm run build` followed by `npm run preview -- --
 
 1. **Budget settings** sets usual annual wages for each earner, monthly savings, mortgage terms and taxes. **Edit expenses** changes the usual cost of living, including childcare. Each editor has a draft. Save to apply or close to discard.
 2. Choose **Today** or **Future family**, type a home price and set your target monthly cushion. The price buttons move in $50,000 steps. The down payment and ownership cost update immediately. Upfront cash is informational.
-3. Choose the earner changing jobs and enter a new annual salary. The other earner stays fixed. Switching earners or changing usual pay carries over the dollar pay change, bounded by $0 and $20M. Check the new salary after changing the baseline.
+3. Use the two **What-if annual pay** sliders or enter exact gross salaries, including $0, up to $20M each. Their sum is the what-if household income. Each salary stays where you set it, even if usual pay changes. **Match usual pay** copies both amounts from Budget settings in one undoable action.
 4. Start with **Keep all**. Lower a lifestyle minimum only as far as you would actually go. Spending and contributions outside those adjustments stay fixed. Each plan remembers its own minimums.
-5. Compare usual pay, new pay at usual spending, and new pay after every chosen cut. **Left / mo** includes the cushion. The smaller number shows how far above or below it you are. A positive balance can miss the target.
-6. Expand **Compare pay & home prices** to explore the adjusted scenario using mouse, touch or arrow keys. Selecting a cell only previews it. Expand **Monthly breakdown** for the three cash flows, taxes, ownership costs, loan, down payment and an illustrative 2% closing-cost estimate.
+5. Compare usual pay, what-if pay at usual spending, and what-if pay after every chosen cut. **Left / mo** includes the cushion. The smaller number shows how far above or below it you are. A positive balance can miss the target.
+6. Expand **Compare pay & home prices** to vary either earner while holding the other at their what-if salary. The selection only affects this preview. Expand **Monthly breakdown** for the three cash flows, taxes, ownership costs, loan, down payment and an illustrative 2% closing-cost estimate.
 
-The headline limit is the lower of the usual limit with usual spending and the new-job limit with all chosen cuts. The no-cuts row shows how much home preserves your current lifestyle at the new pay. If nearly all adjustments are needed, little room remains for another shock. The app never applies a proposed cut to the usual budget.
+The headline limit is the lower of the usual limit with usual spending and the what-if limit with all chosen cuts. The **What-if pay** row shows the price limit at the two slider amounts while preserving usual spending. Salary thresholds vary one earner at a time. Each row holds the other earner at their what-if pay, so the two rows cannot be added together. Room after cuts equals that person’s what-if salary less their required salary after adjustments.
 
 ## Assumptions and limits
 
@@ -42,6 +42,6 @@ The headline limit is the lower of the usual limit with usual spending and the n
 
 ### Saved budgets
 
-The app reads `home-affordability-workspace-v2` first. On the first visit after an upgrade, it imports a legacy budget on the same origin, retaining the monthly cushion and using a compatible saved pay reduction where possible. Otherwise it models a $50,000 cut for the higher earner, down to $0. Imported budgets start with all spending protected. A fresh example includes illustrative travel and dining cuts.
+The app reads `home-affordability-workspace-v3` first. For a v2 budget on the same origin, it imports the old slider amount for the selected earner and the other earner’s usual wages, preserving living costs, minimums and cushion. Older budgets use valid lower pay amounts from the legacy income range or illustrate a $50,000 pay cut for the higher earner, down to $0. The older format has no minimums, so initially all spending is protected. A fresh example includes illustrative travel and dining cuts.
 
-The app never writes the old keys. Going back to the previous app shows the prior version's budget. Returning to this version restores the v2 budget. Changes in the two versions do not synchronize. Clearing browser site data removes local saves. Use a new storage key for future incompatible changes and retain a read-only migration path.
+The app never writes the old keys. Going back to the previous app shows the prior version's budget. Returning to this version restores the v3 budget. Changes in the two versions do not synchronize. Clearing browser site data removes local saves. Use a new storage key for future incompatible changes and retain a read-only migration path.

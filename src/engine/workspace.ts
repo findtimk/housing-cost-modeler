@@ -5,16 +5,16 @@ import { livingDials, type Earner, type Floors } from './flexibility.ts';
 import type { ScenarioInputs } from './types.ts';
 
 export type Workspace = {
-  version: 2;
+  version: 3;
   inputs: ScenarioInputs;
   cushion: number;
-  earner: Earner;
-  salary: number;
+  pay: Record<Earner, number>;
   floorsByScenario: Record<string, Floors>;
   example: boolean;
 };
 
-const KEY = 'home-affordability-workspace-v2';
+const KEY = 'home-affordability-workspace-v3';
+const PREVIOUS_KEY = 'home-affordability-workspace-v2';
 const FLOOR_KEYS: (keyof Floors)[] = ['travel', 'dining', 'shopping', 'retirement', 'savings', 'living'];
 
 /** A manual total and a category plan can have the same name but different budgets. */
@@ -43,11 +43,6 @@ export function applyWorkspaceInputs(workspace: Workspace, inputs: ScenarioInput
   const signature = (draft: ScenarioInputs) => JSON.stringify(draft, (key, value) => key === 'source' ? undefined : value);
   if (signature(previous) === signature(inputs)) return workspace;
 
-  const wages = `earner${workspace.earner}_wages_annual` as const;
-  const payChange = workspace.salary - previous[wages];
-  const salary = inputs[wages] === previous[wages] ? workspace.salary
-    : Math.max(0, Math.min(20_000_000, inputs[wages] + payChange));
-
   // The expense editor can save multiple plans together. Savings apply to every plan.
   const floorsByScenario = { ...workspace.floorsByScenario };
   for (const [scope, floors] of Object.entries(floorsByScenario)) {
@@ -66,7 +61,7 @@ export function applyWorkspaceInputs(workspace: Workspace, inputs: ScenarioInput
     check('retirement', previous.pre_tax_retirement_monthly, inputs.pre_tax_retirement_monthly);
     check('savings', previous.after_tax_retirement_monthly, inputs.after_tax_retirement_monthly);
   }
-  return { ...workspace, inputs, salary, floorsByScenario, example: false };
+  return { ...workspace, inputs, floorsByScenario, example: false };
 }
 
 export function createWorkspace(): Workspace {
@@ -81,11 +76,10 @@ export function createWorkspace(): Workspace {
     after_tax_retirement_monthly: 1_000,
   };
   return {
-    version: 2,
+    version: 3,
     inputs,
     cushion: 500,
-    earner: 1,
-    salary: 175_000,
+    pay: { 1: 175_000, 2: 225_000 },
     floorsByScenario: { [floorScope(inputs)]: { travel: 600, dining: 475 } },
     example: true,
   };
@@ -139,38 +133,51 @@ function higherEarner(inputs: ScenarioInputs): Earner {
   return inputs.earner2_wages_annual > inputs.earner1_wages_annual ? 2 : 1;
 }
 
-function exampleSalary(inputs: ScenarioInputs, earner: Earner): number {
-  return Math.max(0, inputs[`earner${earner}_wages_annual`] - 50_000);
+function usualPay(inputs: ScenarioInputs): Workspace['pay'] {
+  return { 1: inputs.earner1_wages_annual, 2: inputs.earner2_wages_annual };
 }
 
-function legacyJob(inputs: ScenarioInputs, saved: unknown): Pick<Workspace, 'earner' | 'salary'> {
-  const higher = higherEarner(inputs);
-  const range = migrateIncomeRange(saved);
-  if (!Object.keys(validateIncomeRange(range, inputs)).length) {
-    // The new comparison changes just one earner. Prefer an actual reduction,
-    // including an explicit zero, over a salary unchanged in the saved range.
-    const order: Earner[] = [higher, higher === 1 ? 2 : 1];
-    for (const earner of order) {
-      const salary = range[`lower${earner}`];
-      if (salary !== null && salary < inputs[`earner${earner}_wages_annual`]) return { earner, salary };
+function readPay(inputs: ScenarioInputs, saved: Record<string, unknown>): Workspace['pay'] {
+  const pay = usualPay(inputs);
+  if (saved.version === 2) {
+    const earner = saved.earner === 1 || saved.earner === 2 ? saved.earner : higherEarner(inputs);
+    pay[earner] = amount(saved.salary) ? saved.salary : Math.max(0, pay[earner] - 50_000);
+  } else if (record(saved.pay)) {
+    for (const earner of [1, 2] as const) {
+      const value = saved.pay[earner];
+      if (amount(value)) pay[earner] = value;
     }
   }
-  return { earner: higher, salary: exampleSalary(inputs, higher) };
+  return pay;
+}
+
+function legacyPay(inputs: ScenarioInputs, saved: unknown): Workspace['pay'] {
+  const pay = usualPay(inputs);
+  const range = migrateIncomeRange(saved);
+  const errors = validateIncomeRange(range, inputs);
+  for (const earner of [1, 2] as const) {
+    const lower = range[`lower${earner}`];
+    if (lower !== null && !errors[`lower${earner}`] && !errors[`dependable${earner}`]) pay[earner] = lower;
+  }
+  if (pay[1] === inputs.earner1_wages_annual && pay[2] === inputs.earner2_wages_annual) {
+    const higher = higherEarner(inputs);
+    pay[higher] = Math.max(0, pay[higher] - 50_000);
+  }
+  return pay;
 }
 
 /** Read-only on load. The legacy keys stay intact for rolling back to the old app. */
 export function loadWorkspace(storage: Pick<Storage, 'getItem'>): Workspace {
-  const saved = read(storage, KEY);
-  if (record(saved) && saved.version === 2) {
+  for (const [key, version] of [[KEY, 3], [PREVIOUS_KEY, 2]] as const) {
+    const saved = read(storage, key);
+    if (!record(saved) || saved.version !== version) continue;
     const inputs = readInputs(saved.inputs);
     if (inputs) {
-      const earner = saved.earner === 1 || saved.earner === 2 ? saved.earner : higherEarner(inputs);
       return {
-        version: 2,
+        version: 3,
         inputs,
         cushion: amount(saved.cushion) ? saved.cushion : DEFAULT_GRID_CONFIG.surplus_threshold,
-        earner,
-        salary: amount(saved.salary) ? saved.salary : exampleSalary(inputs, earner),
+        pay: readPay(inputs, saved),
         floorsByScenario: readFloors(saved.floorsByScenario),
         example: saved.example === true,
       };
@@ -182,11 +189,11 @@ export function loadWorkspace(storage: Pick<Storage, 'getItem'>): Workspace {
   const grid = read(storage, 'home-affordability-grid-config');
   const status = resolveInputReviewStatus(read(storage, 'home-affordability-input-review'), inputs);
   return {
-    version: 2,
+    version: 3,
     inputs,
     cushion: record(grid) && amount(grid.surplus_threshold)
       ? grid.surplus_threshold : DEFAULT_GRID_CONFIG.surplus_threshold,
-    ...legacyJob(inputs, read(storage, 'home-affordability-income-range')),
+    pay: legacyPay(inputs, read(storage, 'home-affordability-income-range')),
     floorsByScenario: {},
     example: status === 'example',
   };

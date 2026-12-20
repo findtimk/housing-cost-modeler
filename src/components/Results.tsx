@@ -12,7 +12,7 @@ function priceLimit(amount: number) {
   return Number.isFinite(amount) ? fmtPriceCeiling(amount) : 'No limit modeled';
 }
 
-function monthlyCash(amount: number) {
+function signedAmount(amount: number) {
   if (Math.abs(amount) < .005) return '$0';
   return (amount < 0 ? '−' : '+') + fmtGap(amount);
 }
@@ -40,23 +40,26 @@ function jobSummary({ job, needed, available, margin }: FlexResult) {
 export function Results({ result, plan, cushion }: Props) {
   const { usual, job, adjusted, ceiling, adjustedSalaryNeeded, jobSalaryNeeded } = result;
   const price = usual.result.inputs.home_price;
-  const currentWage = usual.result.inputs[`earner${plan.earner}_wages_annual`];
+  const cuts = result.available > .005;
+  const basis = usual.monthlyCeiling < adjusted.monthlyCeiling ? 'Usual pay sets this limit.'
+    : usual.monthlyCeiling === adjusted.monthlyCeiling ? 'Both scenarios have the same limit.'
+    : cuts ? 'What-if pay sets this limit after all cuts.' : 'What-if pay sets this limit with no cuts.';
   const summary = jobSummary(result);
   const constrained = !usual.monthlyFits || !adjusted.monthlyFits;
   const gap = Math.floor(ceiling / 1000) * 1000 - price;
   const salary = (value: number) => Number.isFinite(value) ? fmtCurrency(value) : 'Over $20M';
   const rows = [
-    { title: 'Usual pay', budget: usual, context: 'Current lifestyle' },
-    { title: 'New job', budget: job, context: 'No changes' },
-    { title: 'New job, adjusted', budget: adjusted, context: 'All chosen cuts' },
+    { title: 'Usual pay', budget: usual },
+    { title: 'What-if pay', budget: job },
+    { title: 'What-if, adjusted', budget: adjusted },
   ];
   return <div className="findings">
     <section className="sheet outcome" aria-label="Budget for both incomes">
       <div className="hero">
         <div className="hero-figure">
-          <h2>Price limit across both incomes</h2>
+          <h2>Price limit for both scenarios</h2>
           <div className="limit" data-testid="budget-ceiling">{priceLimit(ceiling)}</div>
-          <p className="basis">{result.available > .005 ? 'Usual budget now, all chosen cuts at new pay.' : 'Usual budget at both pay levels.'}</p>
+          <p className="basis">{basis}</p>
           <p>{!Number.isFinite(ceiling) ? 'No price-dependent costs entered.'
             : ceiling <= 0 ? 'No room for a purchase with these inputs.'
             : gap === 0 ? 'This home is at the estimated limit.'
@@ -65,7 +68,7 @@ export function Results({ result, plan, cushion }: Props) {
         </div>
       </div>
       <div className="flex-status" aria-live="polite" aria-atomic="true">
-        <div className="eyebrow">Adjustments after a job change</div>
+        <div className="eyebrow">Adjustments at what-if pay</div>
         <div className="line">
           <h3 className={!adjusted.monthlyFits ? 'short' : ''}>{summary.title}</h3>
           {result.available > .005 && <span className="use-label">{Math.round(summary.ratio * 100)}% used</span>}
@@ -80,21 +83,38 @@ export function Results({ result, plan, cushion }: Props) {
       <p className="helper">Money left at this price compared with your {fmtCurrency(cushion)}/mo cushion.</p>
       <table>
         <thead><tr><th scope="col">Scenario</th><th scope="col">Left / mo</th><th scope="col">Price limit</th></tr></thead>
-        <tbody>{rows.map(({ title, budget, context }) => {
+        <tbody>{rows.map(({ title, budget }) => {
           const left = budget.result.surplus_monthly;
           const state = left < -.005 ? 'short' : budget.monthlyFits ? 'fits' : 'tight';
           return <tr key={title}>
-            <th scope="row">{title}<small>{context}</small></th>
-            <td className={state}>{monthlyCash(left)}<small>{Math.abs(budget.monthlyGap) < .005 ? 'At cushion' : fmtGap(budget.monthlyGap) + (budget.monthlyFits ? ' above' : ' below')}</small></td>
+            <th scope="row">{title}<small>{fmtCurrency(budget.result.tax.wages_annual)}/yr{budget === adjusted && (cuts ? ' · All cuts' : ' · No cuts')}</small></th>
+            <td className={state}>{signedAmount(left)}<small>{Math.abs(budget.monthlyGap) < .005 ? 'At cushion' : fmtGap(budget.monthlyGap) + (budget.monthlyFits ? ' above' : ' below')}</small></td>
             <td>{priceLimit(budget.monthlyCeiling)}</td>
           </tr>;
         })}</tbody>
       </table>
       <div className="salary-insight">
-        <h3><ArrowTrendingDownIcon />{currentWage === adjustedSalaryNeeded ? 'At the estimated pay threshold' : currentWage > adjustedSalaryNeeded
-          ? 'Up to ' + fmtCurrency(currentWage - adjustedSalaryNeeded) + ' less in annual pay'
-          : Number.isFinite(adjustedSalaryNeeded) ? fmtCurrency(adjustedSalaryNeeded - currentWage) + ' more in annual pay needed' : 'Salary beyond the modeled range'}</h3>
-        <p>At this price, earner {plan.earner} needs <b>{salary(jobSalaryNeeded)}</b> with no cuts{result.available > .005 && <> or <b>{salary(adjustedSalaryNeeded)}</b> with your minimums</>}.</p>
+        <h3><ArrowTrendingDownIcon />Annual pay needed at this price</h3>
+        <p>Each row holds the other earner at their what-if pay.</p>
+        <table aria-label="Annual pay needed to keep your cushion">
+          <thead><tr>
+            <th scope="col">Earner</th>
+            <th scope="col">No cuts</th>
+            {cuts && <th scope="col">With cuts</th>}
+            <th className="pay-room" scope="col">{cuts ? 'Room after cuts' : 'Pay margin'}</th>
+          </tr></thead>
+          <tbody>{([1, 2] as const).map(i => {
+            const room = plan.pay[i] - adjustedSalaryNeeded[i];
+            return <tr key={i}>
+              <th scope="row">Earner {i}</th>
+              <td>{salary(jobSalaryNeeded[i])}</td>
+              {cuts && <td>{salary(adjustedSalaryNeeded[i])}</td>}
+              <td className={'pay-room ' + (room < 0 ? 'short' : '')}>
+                {Number.isFinite(room) ? signedAmount(room) : '—'}
+              </td>
+            </tr>;
+          })}</tbody>
+        </table>
       </div>
     </section>
   </div>;
@@ -102,7 +122,7 @@ export function Results({ result, plan, cushion }: Props) {
 
 export function MobileResult({ result }: Pick<Props,'result'>) {
   return <div className="mobile-result">
-    <span>Limit for both incomes <b>{priceLimit(result.ceiling)}</b></span>
-    <span>Adjusted vs. cushion <b className={result.adjusted.monthlyFits ? 'fits' : 'short'}>{monthlyCash(result.margin)}/mo</b></span>
+    <span>Limit for both scenarios <b>{priceLimit(result.ceiling)}</b></span>
+    <span>Adjusted vs. cushion <b className={result.adjusted.monthlyFits ? 'fits' : 'short'}>{signedAmount(result.margin)}/mo</b></span>
   </div>;
 }

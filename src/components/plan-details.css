@@ -31,6 +31,10 @@
 .pd table { width: 100%; table-layout: fixed; font-size: 14px; }
 .pd th { font-weight: 550; }
 
+.pd-earner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+.pd-earner label { display: inline-flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 550; }
+.pd-earner select { border-radius: 8px; border: 1px solid var(--line); padding: 7px 10px; min-height: 38px; color: var(--ink); background: white; cursor: pointer; }
+@media (pointer: coarse) { .pd-earner select { min-height: 44px; font-size: 16px; } }
 .pd-map { margin-top: 14px; border-collapse: separate; border-spacing: 4px; text-align: center; }
 .pd-map th { color: var(--muted); font-size: 13px; padding-block: 6px; }
 .pd-map th:first-child { width: 13%; text-align: left; color: var(--ink); }

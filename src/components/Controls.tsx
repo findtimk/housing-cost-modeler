@@ -1,15 +1,15 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import {
-  ArrowRightIcon, ArrowUturnLeftIcon, BanknotesIcon, BriefcaseIcon, BuildingStorefrontIcon,
-  ChevronDownIcon, CurrencyDollarIcon, GlobeAmericasIcon, HomeModernIcon, MinusIcon,
+  ArrowUturnLeftIcon, BanknotesIcon, BriefcaseIcon, BuildingStorefrontIcon,
+  CurrencyDollarIcon, GlobeAmericasIcon, HomeModernIcon, MinusIcon,
   PencilSquareIcon, PlusIcon, ShoppingBagIcon, WalletIcon,
 } from '@heroicons/react/24/outline';
 import { floorScope } from '../engine/workspace.ts';
 import type { WorkspaceEditor } from '../hooks/useWorkspace.ts';
-import type { FlexKey, FlexResult } from '../engine/flexibility.ts';
+import type { Earner, FlexKey, FlexResult } from '../engine/flexibility.ts';
 import { activePlanLabel } from '../engine/familyPlanning.ts';
 import { FormattedNumberInput as NumberField } from './shared/FormattedNumberInput.tsx';
-import { fmtCompactCurrency, fmtCurrency, fmtRate, fmtSignedCurrency } from './shared/formatters.ts';
+import { fmtCurrency, fmtRate, fmtSignedCurrency } from './shared/formatters.ts';
 
 type Props = { editor: WorkspaceEditor; result: FlexResult; open: () => void };
 
@@ -36,13 +36,32 @@ function Slider({ label, value, max, step, change, finish }: {
     }} />;
 }
 
+function PayRow({ editor, earner }: { editor: WorkspaceEditor; earner: Earner }) {
+  const { workspace: { inputs, pay }, edit, finish } = editor;
+  const usual = inputs[`earner${earner}_wages_annual`];
+  const value = pay[earner];
+  // Let either earner cover a single-income household. Keep the range stable
+  // during a drag, including after someone types a salary above the initial range.
+  const [extent, setExtent] = useState(value);
+  const max = Math.min(20_000_000, Math.ceil(Math.max(500_000, usual * 1.25, extent, value) / 50_000) * 50_000);
+  function change(amount: number) {
+    if (value === amount) return;
+    setExtent(Math.max(extent, amount, value));
+    edit({ pay: { ...pay, [earner]: amount } }, 'pay-' + earner);
+  }
+  const label = 'Earner ' + earner + ' what-if annual pay';
+  return <div className="pay-row">
+    <div>Earner {earner}<small>Usual {fmtCurrency(usual)}</small></div>
+    <Slider label={'Adjust ' + label} value={value} max={max} step={1000} change={change} finish={finish} />
+    <NumberField aria-label={label} prefix="$" precision={0} max={20_000_000} value={value} onChange={change} />
+  </div>;
+}
+
 export function HomeAndJob({ editor, result, open }: Props) {
-  const { workspace: { inputs, earner, salary, cushion }, edit, finish } = editor;
+  const { workspace: { inputs, pay, cushion }, edit, finish } = editor;
   const price = inputs.home_price;
   const setPrice = (home_price: number, group?: string) => edit({ inputs: { ...inputs, home_price } }, group);
-  const offer = (next: number) => edit({ salary: next }, 'salary');
-  const base = inputs[`earner${earner}_wages_annual`];
-  const maxSalary = Math.min(20_000_000, Math.max(100_000, Math.ceil(base * 1.2 / 25_000) * 25_000));
+  const usualPay = { 1: inputs.earner1_wages_annual, 2: inputs.earner2_wages_annual };
   return <section className="sheet home-controls" aria-label="Home and income" onBlur={finish}>
     <div className="line">
       <h2><HomeModernIcon />Home price</h2>
@@ -64,27 +83,21 @@ export function HomeAndJob({ editor, result, open }: Props) {
     </div>
     {inputs.down_payment_pct < .2 && <p className="note-warning">Estimate excludes mortgage insurance below 20% down.</p>}
     <div className="line job-line">
-      <h2><BriefcaseIcon />Job change</h2>
-      <div className="pick-earner">
-        <select aria-label="Earner changing jobs" value={earner}
-          onChange={event => {
-            const next = event.target.value === '1' ? 1 : 2;
-            const change = salary - base;
-            edit({ earner: next, salary: Math.max(0, Math.min(20_000_000, inputs[`earner${next}_wages_annual`] + change)) });
-          }}>
-          {([1, 2] as const).map(i => <option key={i} value={i}>Earner {i} · {fmtCompactCurrency(inputs[`earner${i}_wages_annual`])}</option>)}
-        </select>
-        <ChevronDownIcon />
+      <h2><BriefcaseIcon />What-if annual pay</h2>
+      <button className="text-button" disabled={usualPay[1] === pay[1] && usualPay[2] === pay[2]}
+        onClick={() => edit({ pay: usualPay })}><ArrowUturnLeftIcon />Match usual pay</button>
+    </div>
+    <PayRow editor={editor} earner={1} />
+    <PayRow editor={editor} earner={2} />
+    <div className="income-summary">
+      <div className="line">
+        <span>What-if household income</span>
+        <output aria-label="What-if annual household income">{fmtCurrency(result.job.result.tax.wages_annual)}</output>
       </div>
-    </div>
-    <div className="line salary-line">
-      <span>New annual pay</span>
-      <NumberField aria-label="New annual pay" prefix="$" precision={0} max={20_000_000} value={salary} onChange={offer} />
-    </div>
-    <Slider label="Adjust new annual pay" value={salary} max={Math.max(maxSalary, salary)} step={1000} change={offer} finish={finish} />
-    <div className="household-line">
-      <span>Household <strong>{fmtCurrency(result.usual.result.tax.wages_annual)}</strong><ArrowRightIcon aria-label="changes to" /><strong>{fmtCurrency(result.job.result.tax.wages_annual)}</strong></span>
-      <span>Take-home <strong>{fmtSignedCurrency(result.job.spendable - result.usual.spendable)}/mo</strong></span>
+      <div className="line income-context">
+        <span>Usual {fmtCurrency(result.usual.result.tax.wages_annual)}/yr</span>
+        <span>Take-home change {fmtSignedCurrency(result.job.spendable - result.usual.spendable)}/mo</span>
+      </div>
     </div>
     <div className="line cushion-line">
       <div>Monthly cushion<small>Target cash left over</small></div>
@@ -114,7 +127,7 @@ export function Lifestyle({ editor, result, open }: Props) {
       <h2>Lifestyle minimums</h2>
       <button className="text-button" onClick={open}><PencilSquareIcon />Edit expenses</button>
     </div>
-    <p className="helper">Set the least you’d keep each month after the job change. Everything else stays at its usual amount.</p>
+    <p className="helper">Set the least you’d keep each month at your what-if pay. Everything else stays at its usual amount.</p>
     <div className="dial-head" aria-hidden="true"><span>Usual / mo</span><span>Keep</span><span>Cash freed</span></div>
     {result.dials.map(d => {
       const Icon = icons[d.key];

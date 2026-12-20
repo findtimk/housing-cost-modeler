@@ -8,9 +8,8 @@ export type FlexKey = 'travel' | 'dining' | 'shopping' | 'retirement' | 'savings
 /** A missing minimum keeps the full usual amount, even when that amount changes. */
 export type Floors = Partial<Record<FlexKey, number>>;
 export interface FlexPlan {
-  earner: Earner;
-  /** Annual replacement pay for just this earner. */
-  salary: number;
+  /** Independent annual wages for the two earners in the what-if budget. */
+  pay: Record<Earner, number>;
   floors: Floors;
 }
 export interface FlexDial {
@@ -85,9 +84,13 @@ function requiredSalary(inputs: ScenarioInputs, earner: Earner, cushion: number)
 }
 
 export function computeFlexibility(inputs: ScenarioInputs, cushion: number, plan: FlexPlan) {
-  const { earner, salary, floors } = plan;
+  const { pay, floors } = plan;
   const usual = computeBudget(inputs, cushion);
-  const jobInputs = replaceSalary(inputs, earner, Math.max(0, salary));
+  const jobInputs = {
+    ...inputs,
+    earner1_wages_annual: Math.max(0, pay[1]),
+    earner2_wages_annual: Math.max(0, pay[2]),
+  };
   const job = computeBudget(jobInputs, cushion);
   const living = livingDials(inputs, floors);
   const livingCut = living.reduce((sum, item) => sum + item.freed, 0);
@@ -104,7 +107,7 @@ export function computeFlexibility(inputs: ScenarioInputs, cushion: number, plan
   }, cushion);
   retirement.freed = adjusted.spendable - job.spendable;
   // A rounded-up threshold must never imply an existing pay amount that fits is too low.
-  function salaryBound(scenario: typeof job) {
+  function salaryBound(scenario: typeof job, earner: Earner) {
     const values = scenario.result.inputs;
     let salaryNeeded = requiredSalary(values, earner, cushion);
     if (scenario.monthlyFits) salaryNeeded = Math.min(salaryNeeded, values[`earner${earner}_wages_annual`]);
@@ -112,10 +115,14 @@ export function computeFlexibility(inputs: ScenarioInputs, cushion: number, plan
     if (base < salaryNeeded && computeBudget(replaceSalary(values, earner, base), cushion).monthlyFits) return base;
     return salaryNeeded;
   }
-  const jobSalaryNeeded = salaryBound(job);
+  // Each threshold holds the other earner at their what-if wage.
+  function thresholds(scenario: typeof job): Record<Earner, number> {
+    return { 1: salaryBound(scenario, 1), 2: salaryBound(scenario, 2) };
+  }
+  const jobSalaryNeeded = thresholds(job);
   const adjustedSalaryNeeded = livingCut || savings.freed || retirement.minimum !== retirement.usual
-    ? salaryBound(adjusted)
-    : jobSalaryNeeded;
+    ? thresholds(adjusted)
+    : { ...jobSalaryNeeded };
 
   return {
     usual, job, adjusted, dials: [...living, retirement, savings],

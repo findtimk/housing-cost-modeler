@@ -37,7 +37,7 @@ export function BudgetSettings({ inputs, onClose, onSave, onReset }: Props) {
             <Field label="Earner 1"><NumberField prefix="$" value={draft.earner1_wages_annual} onChange={v => set({ earner1_wages_annual: v })} max={20_000_000} precision={0} /></Field>
             <Field label="Earner 2"><NumberField prefix="$" value={draft.earner2_wages_annual} onChange={v => set({ earner2_wages_annual: v })} max={20_000_000} precision={0} /></Field>
           </div>
-          <p className="field-help">Use gross wages before taxes. Enter $0 for a non-earning partner. Editing pay keeps the same dollar raise or cut in the job change, down to $0.</p>
+          <p className="field-help"><strong>Usual household income {fmtCurrency(draft.earner1_wages_annual + draft.earner2_wages_annual)}/yr.</strong> Use gross wages before taxes. What-if pay stays separate. Use “Match usual pay” on the main screen to copy these amounts.</p>
         </fieldset>
         <fieldset>
           <legend>Usual monthly budget</legend>

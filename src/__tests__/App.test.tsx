@@ -106,20 +106,16 @@ function press(input: HTMLInputElement, key: string) {
   act(() => { input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
 }
 
-function selectEarner(earner: 1 | 2) {
-  const select = host.querySelector<HTMLSelectElement>('[aria-label="Earner changing jobs"]')!;
-  act(() => {
-    select.value = String(earner);
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-}
+const first = 'Earner 1 what-if annual pay';
+const second = 'Earner 2 what-if annual pay';
+const household = () => text('output[aria-label="What-if annual household income"]');
 
 function text(selector: string) {
   return host.querySelector(selector)!.textContent;
 }
 
 function balances() {
-  return [...host.querySelectorAll('[aria-label="Scenario comparison"] tbody tr')].map(row =>
+  return [...host.querySelectorAll('[aria-label="Scenario comparison"] > table tbody tr')].map(row =>
     row.querySelector('td')!.firstChild!.textContent);
 }
 
@@ -157,7 +153,7 @@ describe('affordability workspace', () => {
 
   it('shows how the $250k + $200k household reaches its cushion at $200k + $200k', () => {
     mountFamily();
-    expect(field('New annual pay').value).toBe('200,000');
+    expect(field(first).value).toBe('200,000');
     expect(text('[data-testid="down"]')).toBe('$412,500');
     expect(text('[aria-label="Home and income"]')).toContain('$11,505/mo');
     expect(text('[aria-label="Home and income"]')).toContain('−$3,045/mo');
@@ -169,34 +165,85 @@ describe('affordability workspace', () => {
     expect(text('[data-testid="budget-ceiling"]')).toBe('$1,654,000');
     expect(text('[aria-live="polite"]')).toContain('$968 of $1,000/mo needed');
     expect(text('[aria-live="polite"]')).toContain('$32/mo more');
-    expect(text('[aria-label="Scenario comparison"]')).toContain('earner 1 needs $216,000 with no cuts or $200,000');
+    expect(text('.salary-insight tbody tr:first-child')).toContain('Earner 1$216,000$200,000');
     enter('Monthly cushion', '750');
     expect(balances()[2]).toBe('+$532');
     expect(text('[aria-live="polite"]')).toContain('$218/mo short');
   });
 
-  it('replaces only the chosen pay, including zero or a raise, and keeps the split on reload', () => {
+  it.each([true, false])('keeps $500k + $0 independent in either entry order and across reload (zero first: %s)', zeroFirst => {
+    mountFamily();
+    const baseline = balances()[0];
+    if (zeroFirst) {
+      enter(second, '0');
+      expect(household()).toBe('$200,000');
+      enter(first, '$500,000');
+    } else {
+      enter(first, '500000');
+      expect(household()).toBe('$700,000');
+      enter(second, '0');
+    }
+    expect(household()).toBe('$500,000');
+    expect(field('Adjust ' + first).value).toBe('500000');
+    expect(field('Adjust ' + second).value).toBe('0');
+    expect(balances()[0]).toBe(baseline);
+    expect(text('.basis')).toContain('Usual pay sets this limit');
+    const saved = loadWorkspace(window.localStorage);
+    expect(saved.inputs).toMatchObject({ earner1_wages_annual: 250000, earner2_wages_annual: 200000 });
+    expect(saved.pay).toEqual({ 1: 500000, 2: 0 });
+    reload();
+    expect(field(first).value).toBe('500,000');
+    expect(field(second).value).toBe('0');
+    expect(household()).toBe('$500,000');
+    expect(balances()[0]).toBe(baseline);
+    click('Match usual pay');
+    expect(balances()[1]).toBe(baseline);
+    expect(button('Match usual pay').disabled).toBe(true);
+    expect(household()).toBe('$450,000');
+    click('Undo last change');
+    expect(household()).toBe('$500,000');
+    expect(field(second).value).toBe('0');
+  });
+
+  it('permits two zero salaries and a single earner on either side using only the keyboard', () => {
+    mountFamily();
+    press(field('Adjust ' + first), 'Home');
+    press(field('Adjust ' + second), 'Home');
+    expect(household()).toBe('$0');
+    press(field('Adjust ' + first), 'End');
+    expect(household()).toBe('$500,000');
+    expect(field(second).value).toBe('0');
+    const single = balances();
+    press(field('Adjust ' + first), 'Home');
+    press(field('Adjust ' + second), 'End');
+    expect(field(first).value).toBe('0');
+    expect(household()).toBe('$500,000');
+    expect(balances()).toEqual(single);
+    click('Undo last change');
+    expect(household()).toBe('$0');
+    click('Redo change');
+    expect(household()).toBe('$500,000');
+  });
+
+  it('calculates pay thresholds, take-home and adjusted costs from the exact two-earner split', () => {
     mountFamily();
     setMinimums();
-    enter('New annual pay', '$190,000');
+    enter(first, '$190,000');
     expect(balances()).toEqual(['+$2,577', '−$1,077', '−$77']);
-    selectEarner(2);
-    expect(field('New annual pay').value).toBe('140,000');
-    expect(text('[aria-label="Home and income"]')).toContain('$390,000');
-    enter('Adjust new annual pay', '150150');
-    expect(field('New annual pay').value).toBe('150,000');
+    expect(household()).toBe('$390,000');
+    enter('Adjust ' + second, '150150');
+    expect(field(second).value).toBe('150,000');
+    expect(field(first).value).toBe('190,000');
+    expect(household()).toBe('$340,000');
+    enter(first, '250000');
     expect(balances()).toEqual(['+$2,577', '−$266', '+$734']);
-    expect(text('[aria-label="Scenario comparison"]')).toContain('earner 2 needs $164,000 with no cuts or $146,000');
+    expect(text('.salary-insight tbody tr:last-child')).toContain('Earner 2$164,000$146,000');
     reload();
     expect(balances()).toEqual(['+$2,577', '−$266', '+$734']);
-    expect(text('[aria-label="Home and income"]')).toContain('$400,000');
-    enter('New annual pay', '0');
-    expect(text('[aria-label="Home and income"]')).toContain('$250,000');
-    selectEarner(1);
-    expect(field('New annual pay').value).toBe('50,000');
-    enter('New annual pay', '0');
-    expect(text('[aria-label="Home and income"]')).toContain('$200,000');
-    enter('New annual pay', '300000');
+    expect(household()).toBe('$400,000');
+    enter(second, '0');
+    expect(household()).toBe('$250,000');
+    enter(first, '500000');
     expect(text('[aria-live="polite"]')).toContain('No cuts needed');
     expect(text('[data-testid="budget-ceiling"]')).toBe('$1,947,000');
   });
@@ -245,7 +292,8 @@ describe('affordability workspace', () => {
     click('Budget settings');
     enter('Earner 1', '300000');
     click('Save settings');
-    expect(field('New annual pay').value).toBe('250,000');
+    expect(field(first).value).toBe('200,000');
+    enter(first, '250000');
     setMinimums();
     enter('Home price', '1950000');
     expect(balances()).toEqual(['+$3,341', '+$485', '+$1,485']);
@@ -267,10 +315,10 @@ describe('affordability workspace', () => {
     expect(field('Adjust travel minimum').value).toBe('723.14');
     click('Undo last change');
     expect(travel.value).toBe('1,500');
-    enter('New annual pay', 'bad');
-    enter('New annual pay', '150000.99');
-    enter('New annual pay', '');
-    expect(field('New annual pay').value).toBe('200,000');
+    enter(first, 'bad');
+    enter(first, '150000.99');
+    enter(first, '');
+    expect(field(first).value).toBe('200,000');
     type(travel, '1600');
     expect(travel.getAttribute('aria-invalid')).toBe('true');
     expect(text('[role="alert"]')).toContain('1,500');
@@ -292,8 +340,8 @@ describe('affordability workspace', () => {
     click('Budget settings');
     enter('Earner 1', '20,000,000');
     click('Save settings');
-    press(field('Adjust new annual pay'), 'End');
-    expect(field('New annual pay').value).toBe('20,000,000');
+    press(field('Adjust ' + first), 'End');
+    expect(field(first).value).toBe('20,000,000');
   });
 
   it('keeps Today and Future family expenses and minimums separate across reloads', () => {
@@ -360,7 +408,10 @@ describe('affordability workspace', () => {
     click('Redo change');
     reload();
     expect(text('[data-testid="down"]')).toBe('$247,500');
-    expect(field('New annual pay').value).toBe('250,000');
+    expect(field(first).value).toBe('200,000');
+    expect(household()).toBe('$400,000');
+    click('Match usual pay');
+    expect(household()).toBe('$500,000');
   });
 
   it('previews expenses without altering the budget and saves shared and child changes together', () => {
@@ -422,7 +473,7 @@ describe('affordability workspace', () => {
     click('Reset to examples');
     click('Use examples');
     expect(host.textContent).toContain('Example inputs');
-    expect(field('New annual pay').value).toBe('175,000');
+    expect(field(first).value).toBe('175,000');
     click('Undo last change');
     reload();
     expect(window.localStorage.getItem('home-affordability-inputs')).toBe(legacy);
@@ -450,7 +501,7 @@ describe('affordability workspace', () => {
     expect(host.querySelector('dialog')).toBeNull();
     expect(host.querySelector('details')!.open).toBe(false);
     expect(field('Home price').value).toBe('1,650,000');
-    expect(field('New annual pay').value).toBe('200,000');
+    expect(field(first).value).toBe('200,000');
     expect(balances()[2]).toBe('+$532');
     expect(button('Undo last change').disabled).toBe(true);
   });

@@ -16,7 +16,7 @@ const usual: ScenarioInputs = {
   pre_tax_retirement_monthly: 3_000, after_tax_retirement_monthly: 1_000,
   expense_builder: undefined, living_expenses_monthly: 9_950,
 };
-const change: FlexPlan = { earner: 1, salary: 200_000, floors: { living: 8_950 } };
+const change: FlexPlan = { pay: { 1: 200_000, 2: 200_000 }, floors: { living: 8_950 } };
 let host: HTMLDivElement;
 let root: Root;
 
@@ -36,6 +36,13 @@ async function toggle(index: number) {
 
 const picked = () => host.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')!;
 const readout = () => host.querySelector('[aria-live="polite"]')!.textContent;
+function vary(earner: 1 | 2) {
+  const control = host.querySelector('select')!;
+  act(() => {
+    control.value = String(earner);
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -50,7 +57,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('price and replacement pay comparison', () => {
+describe('price and what-if pay comparison', () => {
   it('opens on the adjusted plan and previews another cell without changing the budget', async () => {
     expect(host.querySelectorAll('details')).toHaveLength(2);
     expect(host.querySelector('table')).toBeNull();
@@ -86,10 +93,50 @@ describe('price and replacement pay comparison', () => {
     expect(readout()).toContain('$165/mo short');
   });
 
+  it('keeps the $500k + $0 budget intact when switching which pay to vary', async () => {
+    const plan = { ...change, pay: { 1: 500_000, 2: 0 } };
+    render(usual, plan);
+    await toggle(0);
+    const control = host.querySelector('select')!;
+    expect(control.labels?.[0].textContent).toContain('Vary pay for');
+    expect(control.value).toBe('1');
+    expect(host.textContent).toContain('Earner 2 stays at $0/year');
+    expect(picked().dataset.cell).toBe('2-2');
+    expect(readout()).toContain('$500,000 household income');
+    const budget = computeFlexibility(usual, 500, plan).adjusted;
+    const monthly = fmtSignedCurrency(budget.result.surplus_monthly);
+    expect(picked().getAttribute('aria-label')).toContain(monthly);
+    act(() => host.querySelector<HTMLButtonElement>('[data-cell="1-2"]')!.click());
+    act(() => control.focus());
+    vary(2);
+    expect(document.activeElement).toBe(control);
+    expect(host.textContent).toContain('Earner 1 stays at $500,000/year');
+    expect(picked().dataset.cell).toBe('0-2');
+    expect(picked().getAttribute('aria-label')).toContain(monthly);
+    expect(readout()).toContain('$500,000 household income');
+    act(() => host.querySelector<HTMLButtonElement>('[data-cell="1-2"]')!.click());
+    expect(readout()).toContain('$525,000 household income');
+    expect(plan.pay).toEqual({ 1: 500_000, 2: 0 });
+  });
+
+  it('defaults to the higher what-if pay and resets the preview when either wage changes', async () => {
+    render(usual, { ...change, pay: { 1: 180_000, 2: 240_000 } });
+    await toggle(0);
+    expect(host.querySelector('select')!.value).toBe('2');
+    for (const [one, two, total] of [[185_000, 240_000, '425,000'], [185_000, 230_000, '415,000']] as const) {
+      act(() => host.querySelector<HTMLButtonElement>('[data-cell="3-2"]')!.click());
+      render(usual, { ...change, pay: { 1: one, 2: two } });
+      expect(picked().dataset.cell).toBe('2-2');
+      expect(host.textContent).toContain('Earner 1 stays at $185,000/year');
+      expect(readout()).toContain(`$${total} household income`);
+    }
+  });
+
   it('holds the partner’s wages fixed when switching earners, including zero and irregular inputs', async () => {
     await toggle(0);
-    const plan = { ...change, earner: 2 as const, salary: 0 };
+    const plan = { ...change, pay: { 1: 250_000, 2: 0 } };
     render({ ...usual, home_price: 27_300 }, plan, 0);
+    vary(2);
     expect(picked().getAttribute('aria-label')).toContain('$0 pay, $27,300 home');
     expect(picked().dataset.cell).toBe('0-0');
     expect(host.querySelectorAll('button[data-status="tight"]')).toHaveLength(0);
@@ -118,6 +165,8 @@ it('reconciles all three cash flows and shows upfront amounts without requiring 
     const labels = Array.from(host.querySelectorAll('tbody th'));
     return Array.from(labels.find(th => th.textContent === name)!.parentElement!.querySelectorAll('td'), td => td.textContent);
   }
+  expect(host.textContent).toContain('What-if pay');
+  expect(host.querySelector('thead th:nth-child(3)')?.textContent).toBe('What-if');
   expect(line('Money left')).toEqual(['+$2,577', '−$468', '+$532']);
   expect(line('Vs. cushion')).toEqual(['+$2,077', '−$968', '+$32']);
   expect(line('Housing')).toEqual(['-$11,505', '-$11,505', '-$11,505']);

@@ -1,6 +1,17 @@
+# Two independent what-if salaries
+
+December 20, 2026. The single-slider build is tagged `rollback/before-independent-pay` at `f2e384d`. Use that tag in the rollback commands below to recover the single-slider version. The older `rollback/pre-lifestyle-flexibility` tag restores the original multi-view app. The two-slider app uses a separate v3 save so the older versions retain their own values.
+
+- Run the 407 tests, lint, production build and whitespace checks. Tests cover editing both salaries in either order, keyboard endpoints, zero for both earners, different payroll exemptions, round trips through storage, explicit matching of usual pay and per-earner thresholds.
+- Start with $250,000 + $200,000 usual pay. Set the second what-if salary to $0 and the first to $500,000. Reload. Expect $500,000 what-if household income and $450,000 usual income. Check that changing usual pay in settings leaves both sliders unchanged. **Match usual pay** should copy both wages, and Undo should restore both prior amounts.
+- In the $1.65M fixture below, the single-earner $500K scenario shows $6,510 left at usual spending and $7,510 after cuts. The combined limit is still $1,947,000 because usual pay sets the limit. Switching the earner explored in the grid preserves both salaries and the household total.
+- Verified both slider endpoints, Match usual pay, Undo, reload, comparison grid and monthly ledger in the local production preview. Checked 15 emulated widths from 320 through 1440 CSS pixels with both details open.
+
+---
+
 # Job changes and lifestyle minimums
 
-December 20, 2026. This is the current checklist. Older entries below the divider are historical.
+December 20, 2026. Initial single-slider release. The rollback steps also apply to the two-slider update above.
 
 ## Roll back or restore
 

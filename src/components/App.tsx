@@ -16,12 +16,12 @@ import { PlanDetails } from './PlanDetails.tsx';
 export function App() {
   const editor = useWorkspace();
   const { workspace, undo, redo, saved, edit } = editor;
-  const { inputs, earner, salary, floorsByScenario, cushion, example } = workspace;
+  const { inputs, pay, floorsByScenario, cushion, example } = workspace;
   const builder = inputs.expense_builder;
   const scenario = builder?.mode === 'categories' ? getActiveExpenseScenario(builder) : undefined;
   const emptyChild = scenario?.children?.some(child => child.included && computeChildTotal(child) === 0);
   const [dialog, setDialog] = useState<'settings' | 'expenses' | null>(null);
-  const plan = { earner, salary, floors: floorsByScenario[floorScope(inputs)] ?? {} };
+  const plan = { pay, floors: floorsByScenario[floorScope(inputs)] ?? {} };
   const result = computeFlexibility(inputs, cushion, plan);
 
   function saveInputs(next: ScenarioInputs) {

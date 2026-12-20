@@ -5,7 +5,8 @@ import { computeFlexibility } from '../engine/flexibility.ts';
 import { computeBudget } from '../engine/planningEngine.ts';
 import { applyWorkspaceInputs, createWorkspace, floorScope, loadWorkspace, saveWorkspace, type Workspace } from '../engine/workspace.ts';
 
-const key = 'home-affordability-workspace-v2';
+const key = 'home-affordability-workspace-v3';
+const previousKey = 'home-affordability-workspace-v2';
 const legacy = 'home-affordability-inputs';
 const grid = 'home-affordability-grid-config';
 const range = 'home-affordability-income-range';
@@ -20,8 +21,8 @@ function memory(initial: Record<string, unknown> = {}) {
 }
 
 function results(plan: Workspace) {
-  const { inputs, cushion, earner, salary, floorsByScenario } = plan;
-  return computeFlexibility(inputs, cushion, { earner, salary, floors: floorsByScenario[floorScope(inputs)] ?? {} });
+  const { inputs, cushion, pay, floorsByScenario } = plan;
+  return computeFlexibility(inputs, cushion, { pay, floors: floorsByScenario[floorScope(inputs)] ?? {} });
 }
 
 describe('workspace storage and rollback', () => {
@@ -29,7 +30,7 @@ describe('workspace storage and rollback', () => {
     const storage = memory();
     const first = loadWorkspace(storage);
     expect(first).toMatchObject({
-      version: 2, earner: 1, salary: 175_000, cushion: 500, example: true,
+      version: 3, pay: { 1: 175_000, 2: 225_000 }, cushion: 500, example: true,
       inputs: {
         earner1_wages_annual: 225_000, earner2_wages_annual: 225_000,
         pre_tax_retirement_monthly: 3_000, after_tax_retirement_monthly: 1_000,
@@ -45,7 +46,7 @@ describe('workspace storage and rollback', () => {
     expect(storage.setItem).not.toHaveBeenCalled();
   });
 
-  it('writes only one v2 key and never consults old settings when v2 is valid', () => {
+  it('writes only one v3 key and never consults old settings when v3 is valid', () => {
     const storage = memory({
       [legacy]: createDefaultInputs(), [status]: 'reviewed', [grid]: { surplus_threshold: 1_234 },
       [purchase]: { enabled: true, available_cash: 1 }, [range]: { lower1: 23 },
@@ -62,8 +63,7 @@ describe('workspace storage and rollback', () => {
     expect(results(plan).available).toBe(0);
     expect(results(plan).usual.cashFits).toBeNull();
     plan.inputs.home_price += 102_000;
-    plan.earner = 2;
-    plan.salary = 0;
+    plan.pay = { 1: 120_000, 2: 0 };
     plan.cushion = 0;
     plan.floorsByScenario = {
       'plan:with_child': { dining: 0, travel: 205.50, shopping: 900 },
@@ -107,17 +107,16 @@ describe('saved budget and expense edits', () => {
   });
 
   it.each([
-    [1, 175_000, 275_000, 225_000],
-    [2, 265_000, 200_000, 240_000],
-    [1, 225_000, 300_000, 300_000],
-    [2, 175_000, 30_000, 0],
-    [1, 275_000, 19_990_000, 20_000_000],
-  ] as const)('keeps earner %i’s pay change from %i when baseline changes to %i', (earner, salary, wages, expected) => {
-    const plan = { ...createWorkspace(), earner, salary };
-    const changed = applyWorkspaceInputs(plan, { ...plan.inputs, [`earner${earner}_wages_annual`]: wages });
-    expect(changed.salary).toBe(expected);
-    const other = earner === 1 ? 2 : 1;
-    expect(applyWorkspaceInputs(changed, { ...changed.inputs, [`earner${other}_wages_annual`]: 0 }).salary).toBe(expected);
+    { 1: 175_000, 2: 225_000 }, { 1: 0, 2: 300_000 }, { 1: 250_000, 2: 0 },
+  ])('keeps both absolute what-if salaries %j independent of baseline changes', pay => {
+    const plan = { ...createWorkspace(), pay };
+    const changed = applyWorkspaceInputs(plan, {
+      ...plan.inputs, earner1_wages_annual: 300_000, earner2_wages_annual: 0,
+    });
+    expect(changed.pay).toEqual(pay);
+    expect(results(changed).job.result.inputs).toMatchObject({
+      earner1_wages_annual: pay[1], earner2_wages_annual: pay[2],
+    });
   });
 
   it('removes stale minimums from all edited plans and protects later increases', () => {
@@ -190,6 +189,30 @@ describe('saved budget and expense edits', () => {
 });
 
 describe('legacy migration', () => {
+  it.each([
+    [1, 0, { 1: 0, 2: 200_000 }],
+    [2, 245_000, { 1: 100_000, 2: 245_000 }],
+    [2, 0, { 1: 100_000, 2: 0 }],
+  ] as const)('keeps v2 earner %i pay of %i and the other usual wage without writing to v2', (earner, salary, pay) => {
+    const inputs = { ...createDefaultInputs(), earner1_wages_annual: 100_000 };
+    inputs.expense_builder!.active_scenario_id = 'current';
+    const saved = {
+      version: 2, inputs: normalizeFamilyInputs(inputs), earner, salary, cushion: 0, example: true,
+      floorsByScenario: { 'plan:current': { shopping: 0 }, 'plan:with_child': { travel: 120 } },
+    };
+    const storage = memory({ [key]: {}, [previousKey]: saved, [legacy]: { home_price: 822_000 } });
+    const plan = loadWorkspace(storage);
+    expect(plan).toEqual({
+      version: 3, inputs: saved.inputs, cushion: 0, example: true, pay, floorsByScenario: saved.floorsByScenario,
+    });
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(storage.getItem).not.toHaveBeenCalledWith(legacy);
+    const updated = { ...plan, pay: { 1: 100_000, 2: 1 } };
+    saveWorkspace(storage, updated);
+    expect(storage.values.get(previousKey)).toBe(JSON.stringify(saved));
+    expect(loadWorkspace(storage)).toEqual(updated);
+  });
+
   it.each(['example', 'saved', 'reviewed', null])('respects original review metadata %j', review => {
     const plan = loadWorkspace(memory({ [legacy]: createDefaultInputs(), [status]: review }));
     expect(plan.example).toBe(review === 'example');
@@ -205,7 +228,7 @@ describe('legacy migration', () => {
     }));
     expect(plan).toMatchObject({
       inputs: { earner1_wages_annual: 36_000, earner2_wages_annual: 0, living_expenses_monthly: 2_405, apr: 0 },
-      earner: 1, salary: 0, cushion: 0, example: false, floorsByScenario: {},
+      pay: { 1: 0, 2: 0 }, cushion: 0, example: false, floorsByScenario: {},
     });
     expect(floorScope(plan.inputs)).toBe('manual');
   });
@@ -232,20 +255,22 @@ describe('legacy migration', () => {
   });
 
   it.each([
-    [{ dependable1: 90_000, lower1: 0, dependable2: 300_000, lower2: 300_000 }, 1, 0],
-    [{ dependable1: 90_000, lower1: 20_000, dependable2: 250_000, lower2: 201_000 }, 2, 201_000],
-    [{ dependable1: 90_000, lower1: 93_000, dependable2: 250_000, lower2: 201_000 }, 2, 250_000],
-    [null, 2, 250_000],
-  ] as const)('uses a valid reduced salary or illustrates a $50K drop for %j', (saved, earner, salary) => {
+    [{ dependable1: 90_000, lower1: 0, dependable2: 300_000, lower2: 300_000 }, { 1: 0, 2: 300_000 }],
+    [{ dependable1: 90_000, lower1: 20_000, dependable2: 250_000, lower2: 201_000 }, { 1: 20_000, 2: 201_000 }],
+    [{ dependable1: 90_000, lower1: 93_000, dependable2: 250_000, lower2: 201_000 }, { 1: 100_000, 2: 201_000 }],
+    [{ dependable1: 0, lower1: 0, dependable2: 0, lower2: 0 }, { 1: 0, 2: 0 }],
+    [{ dependable1: 100_000, lower1: 100_000, dependable2: 300_000, lower2: 300_000 }, { 1: 100_000, 2: 250_000 }],
+    [null, { 1: 100_000, 2: 250_000 }],
+  ] as const)('uses each valid lower salary or illustrates a single $50K drop for %j', (saved, pay) => {
     const inputs = { ...createDefaultInputs(), earner1_wages_annual: 100_000, earner2_wages_annual: 300_000 };
     const plan = loadWorkspace(memory({ [legacy]: inputs, [range]: saved }));
-    expect(plan).toMatchObject({ earner, salary, inputs });
+    expect(plan).toMatchObject({ pay, inputs });
   });
 });
 
 describe('damaged browser saves', () => {
-  it.each([null, [], {}, { version: 2, inputs: [] }, { version: 3, inputs: createDefaultInputs() }])(
-    'recovers valid legacy data if v2 is unusable (%j)', saved => {
+  it.each([null, [], {}, { version: 3, inputs: [] }, { version: 4, inputs: createDefaultInputs() }])(
+    'recovers valid legacy data if v3 is unusable (%j)', saved => {
       const storage = memory({ [key]: saved, [legacy]: { home_price: 822_000 } });
       expect(loadWorkspace(storage).inputs.home_price).toBe(822_000);
       expect(storage.setItem).not.toHaveBeenCalled();
@@ -254,7 +279,7 @@ describe('damaged browser saves', () => {
 
   it('keeps valid inputs and discards malformed floors and unsafe amounts', () => {
     const storage = memory({ [key]: {
-      ...createWorkspace(), earner: -1, salary: '200', cushion: -1,
+      ...createWorkspace(), pay: { 1: '200', 2: 0 }, cushion: -1,
       floorsByScenario: {
         'plan:current': null, 'plan:with_child': { travel: -5, dining: 0, retirement: {}, shopping: '0', unknown: 42 },
         ['__proto__']: { living: 10 }, manual: { living: 1e300 }, constructor: { dining: 5 },
@@ -262,7 +287,7 @@ describe('damaged browser saves', () => {
     } });
     const plan = loadWorkspace(storage);
     expect(plan.inputs).toEqual(createWorkspace().inputs);
-    expect(plan).toMatchObject({ earner: 1, salary: 175_000, cushion: DEFAULT_GRID_CONFIG.surplus_threshold });
+    expect(plan).toMatchObject({ pay: { 1: 225_000, 2: 0 }, cushion: DEFAULT_GRID_CONFIG.surplus_threshold });
     expect(plan.floorsByScenario).toEqual({ 'plan:with_child': { dining: 0 }, manual: {} });
   });
 
