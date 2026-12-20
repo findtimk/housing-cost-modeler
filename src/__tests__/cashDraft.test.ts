@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyCashDraft, createCashDraft, disableCashCheck, previewCashDraft, validateCashDraft, type CashDraft } from '../engine/cashDraft.ts';
 import { computeBudget, DEFAULT_PURCHASE_PLAN, migratePurchasePlan } from '../engine/planningEngine.ts';
-import { createDefaultInputs } from '../components/InputPanel/defaults.ts';
+import { createDefaultInputs } from '../engine/defaults.ts';
 
 const complete: CashDraft = { availableCash: '500000', closingCostPercent: '2', setupCost: '10000', retainedReserves: '60000' };
 

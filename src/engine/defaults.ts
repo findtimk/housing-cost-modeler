@@ -1,11 +1,11 @@
-import type { ExpenseBuilderState, ScenarioInputs } from '../../engine/types.ts';
+import type { ExpenseBuilderState, ScenarioInputs } from './types.ts';
 import {
   createDefaultExpenseBuilder,
   ensureExpenseBuilder,
   syncLivingExpensesFromBuilder,
-} from '../../engine/expenseBuilder.ts';
-import { normalizeFamilyInputs } from '../../engine/familyPlanning.ts';
-import { CHILD_CARE, CHILD_STAGES } from '../../engine/familyCosts.ts';
+} from './expenseBuilder.ts';
+import { normalizeFamilyInputs } from './familyPlanning.ts';
+import { CHILD_CARE, CHILD_STAGES } from './familyCosts.ts';
 
 export const DEFAULT_INPUTS: ScenarioInputs = {
   filing_status: 'MFJ',

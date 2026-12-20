@@ -16,7 +16,7 @@ export function Dialog({ children, onClose, label, className = '' }: { children:
   return <dialog ref={ref} aria-label={label} className={`app-dialog ${className}`}
     onKeyDown={event => {
       if (event.key !== 'Tab') return;
-      const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')]
+      const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex]')]
         .filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length > 0);
       const first = focusable[0], last = focusable.at(-1);
       if (!first) { event.preventDefault(); return; }

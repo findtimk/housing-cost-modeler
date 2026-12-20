@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultInputs } from '../components/InputPanel/defaults.ts';
+import { createDefaultInputs } from '../engine/defaults.ts';
 import { computeIncomeRange, createIncomeRangeDraft, EMPTY_INCOME_RANGE, migrateIncomeRange, monthlyCashStatus, parseIncomeRangeDraft, validateIncomeRange } from '../engine/incomeRange.ts';
 import { computeScenario } from '../engine/cashflowEngine.ts';
 import { computeGrid } from '../engine/gridEngine.ts';

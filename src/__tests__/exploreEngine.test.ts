@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultInputs } from '../components/InputPanel/defaults.ts';
+import { createDefaultInputs } from '../engine/defaults.ts';
 import { computeGrid } from '../engine/gridEngine.ts';
 import { computeScenario } from '../engine/cashflowEngine.ts';
 import { gridAroundBaseline } from '../engine/planningEngine.ts';

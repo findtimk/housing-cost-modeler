@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultInputs, migrateInputs } from '../components/InputPanel/defaults.ts';
+import { createDefaultInputs, migrateInputs } from '../engine/defaults.ts';
 import { computeScenario, computeBreakEvenIncome } from '../engine/cashflowEngine.ts';
 import { computeBudget, DEFAULT_PURCHASE_PLAN, gridAroundBaseline, migratePurchasePlan, validateGridConfig } from '../engine/planningEngine.ts';
 import { computeGrid } from '../engine/gridEngine.ts';

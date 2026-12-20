@@ -1,0 +1,266 @@
+import { describe, expect, it } from 'vitest';
+import { createDefaultInputs } from '../engine/defaults.ts';
+import { getActiveExpenseScenario, syncLivingExpensesFromBuilder } from '../engine/expenseBuilder.ts';
+import { computeFlexibility, type FlexPlan } from '../engine/flexibility.ts';
+import { computeBudget } from '../engine/planningEngine.ts';
+
+// Synthetic category amounts for the $9,950/mo family-plan example.
+function example() {
+  const inputs = {
+    ...createDefaultInputs(),
+    home_price: 1_650_000, down_payment_pct: 0.25, apr: 0.068,
+    earner1_wages_annual: 250_000, earner2_wages_annual: 200_000,
+    pre_tax_retirement_monthly: 3000, after_tax_retirement_monthly: 1000,
+  };
+  const active = getActiveExpenseScenario(inputs.expense_builder)!;
+  const rows = active.buckets.flatMap(bucket => bucket.items);
+  rows.find(item => item.id === 'travel_vacation')!.amount_monthly = 1500;
+  rows.find(item => item.id === 'restaurants_bars')!.amount_monthly = 850;
+  rows.find(item => item.id === 'shopping')!.amount_monthly = 375;
+  return syncLivingExpensesFromBuilder(inputs);
+}
+
+const plan: FlexPlan = { earner: 1, salary: 200_000, floors: { travel: 750, dining: 600 } };
+
+describe('a home at both incomes', () => {
+  it('reproduces the job change without counting spending cuts, savings or cushion twice', () => {
+    const inputs = example();
+    const before = structuredClone({ inputs, plan });
+    const f = computeFlexibility(inputs, 500, plan);
+    expect(f.usual.result.surplus_monthly).toBeCloseTo(2576.64, 2);
+    expect(f.job.result.surplus_monthly).toBeCloseTo(-467.94, 2);
+    expect(f.adjusted.result.surplus_monthly).toBeCloseTo(532.06, 2);
+    expect(f.usual.ceiling).toBeCloseTo(1_947_821.44, 2);
+    expect(f.job.ceiling).toBeCloseTo(1_511_182.58, 2);
+    expect(f.ceiling).toBeCloseTo(1_654_597.56, 2);
+    expect(f.ceiling).toBe(f.adjusted.monthlyCeiling);
+    expect(f.available).toBe(1000);
+    expect(f.needed).toBeCloseTo(967.94, 2);
+    expect(f.margin).toBeCloseTo(32.06, 2);
+    expect(f.jobSalaryNeeded).toBe(216_000);
+    expect(f.adjustedSalaryNeeded).toBe(200_000);
+    expect(f.adjusted.result.inputs).toMatchObject({
+      living_expenses_monthly: 8950, pre_tax_retirement_monthly: 3000, after_tax_retirement_monthly: 1000,
+    });
+    expect(f.adjusted.cashFits).toBeNull();
+    expect(f.dials.map(d => [d.key, d.minimum, d.freed])).toEqual([
+      ['travel', 750, 750], ['dining', 600, 250], ['shopping', 375, 0],
+      ['retirement', 3000, 0], ['savings', 1000, 0],
+    ]);
+    expect({ inputs, plan }).toEqual(before);
+  });
+
+  it.each([
+    [1_500_000, 0, 1078], [1_550_000, 271, 729], [1_600_000, 619, 381],
+    [1_650_000, 968, 32], [1_750_000, 1665, -665], [1_950_000, 3060, -2060],
+  ])('shows the cuts needed and remaining margin at %i', (price, needed, margin) => {
+    const f = computeFlexibility({ ...example(), home_price: price }, 500, plan);
+    expect(Math.round(f.needed)).toBe(needed);
+    expect(Math.round(f.margin)).toBe(margin);
+    expect(f.adjusted.monthlyFits).toBe(margin >= 0);
+    expect(f.ceiling).toBeCloseTo(1_654_597.56, 2);
+  });
+
+  it('can fall below the cushion even if the new plan pays the bills', () => {
+    const f = computeFlexibility(example(), 750, plan);
+    expect(f.adjusted.result.surplus_monthly).toBeGreaterThan(0);
+    expect(f.margin).toBeCloseTo(-217.94, 2);
+    expect(f.adjustedSalaryNeeded).toBe(204_000);
+  });
+
+  it('preserves an explicit pay cut larger than the initial illustration', () => {
+    const f = computeFlexibility(example(), 500, { ...plan, salary: 190_000 });
+    expect(f.adjusted.result.surplus_monthly).toBeCloseTo(-76.86, 2);
+    expect(f.margin).toBeCloseTo(-576.86, 2);
+    expect(f.adjustedSalaryNeeded).toBe(200_000);
+  });
+
+  it('lets usual pay set the limit when the new offer is higher', () => {
+    const f = computeFlexibility(example(), 500, { ...plan, salary: 300_000 });
+    expect(f.ceiling).toBe(f.usual.ceiling);
+    expect(f.adjusted.ceiling).toBeGreaterThan(f.usual.ceiling);
+    expect(f.needed).toBe(0);
+  });
+
+  it('changes only the selected earner and keeps that earner’s payroll exemptions', () => {
+    const inputs = { ...example(), earner2_pfml_exempt: true, earner2_wa_cares_exempt: true };
+    const f = computeFlexibility(inputs, 500, { ...plan, earner: 2, salary: 150_000 });
+    expect(f.job).toEqual(computeBudget({ ...inputs, earner2_wages_annual: 150_000 }, 500));
+    expect(f.job.result.tax.wa_cares_tax_annual).toBeCloseTo(250_000 * .0058, 6);
+    expect(f.usual.result.tax.pfml_tax_annual).toBe(f.job.result.tax.pfml_tax_annual);
+  });
+
+  it('can replace either salary with zero without redistributing wages', () => {
+    const f = computeFlexibility(example(), 500, { ...plan, earner: 2, salary: 0 });
+    expect(f.adjusted.result.tax.wages_annual).toBe(250_000);
+    expect(f.job.result.tax.ss_tax_by_earner[1]).toBe(0);
+  });
+});
+
+describe('protected spending and optional savings changes', () => {
+  it('protects every dollar by default', () => {
+    const f = computeFlexibility(example(), 500, { ...plan, floors: {} });
+    expect(f.available).toBe(0);
+    expect(f.job).toEqual(f.adjusted);
+    expect(f.needed).toBeGreaterThan(0);
+    expect(f.adjustedSalaryNeeded).toBe(f.jobSalaryNeeded);
+  });
+
+  it('recomputes taxes on reduced retirement contributions, while after-tax savings release cash dollar for dollar', () => {
+    const floors = { ...plan.floors, retirement: 2500, savings: 800 };
+    const f = computeFlexibility(example(), 500, { ...plan, floors });
+    expect(f.dials.find(d => d.key === 'retirement')?.freed).toBeCloseTo(380, 6);
+    expect(f.dials.find(d => d.key === 'savings')?.freed).toBe(200);
+    expect(f.available).toBeCloseTo(1580, 6);
+    expect(f.dials.reduce((sum, d) => sum + d.freed, 0)).toBeCloseTo(f.available, 6);
+    expect(f.adjusted.result.tax.taxes_annual - f.job.result.tax.taxes_annual).toBeCloseTo(1440, 6);
+    expect(f.adjusted.result.tax.payroll_tax_annual).toBe(f.job.result.tax.payroll_tax_annual);
+  });
+
+  it('clamps floors to the active budget and distinguishes explicit zero from missing or non-finite values', () => {
+    const floors = { travel: 1700, dining: 0, savings: Infinity, retirement: NaN, shopping: -1 };
+    const f = computeFlexibility(example(), 0, { ...plan, floors });
+    expect(f.dials.map(d => d.minimum)).toEqual([1500, 0, 0, 3000, 1000]);
+    expect(f.available).toBeCloseTo(850 + 375, 6);
+  });
+
+  it('uses only active, enabled shared items and leaves education savings protected', () => {
+    const inputs = example();
+    const active = getActiveExpenseScenario(inputs.expense_builder)!;
+    active.buckets.flatMap(b => b.items).find(item => item.id === 'travel_vacation')!.enabled = false;
+    const f = computeFlexibility(syncLivingExpensesFromBuilder(inputs), 0, { ...plan, floors: { travel: 0, dining: 0, living: 0, savings: 0 } });
+    expect(f.dials.some(d => d.key === 'travel')).toBe(false);
+    expect(f.available).toBe(850 + 1000);
+    expect(f.adjusted.result.living_expenses_monthly).toBe(9950 - 1500 - 850);
+    inputs.expense_builder!.active_scenario_id = 'current';
+    const current = computeFlexibility(syncLivingExpensesFromBuilder(inputs), 0, plan);
+    expect(current.available).toBe((1050 - 750) + (675 - 600));
+  });
+
+  it('uses only the shared amount for a lump-sum snapshot, even if old buckets are still present', () => {
+    const inputs = example();
+    getActiveExpenseScenario(inputs.expense_builder)!.shared_monthly = 3500;
+    const f = computeFlexibility(syncLivingExpensesFromBuilder(inputs), 0, { ...plan, floors: { ...plan.floors, living: 0 } });
+    expect(f.dials.map(d => d.key)).toEqual(['living', 'retirement', 'savings']);
+    expect(f.available).toBe(3500);
+    expect(f.adjusted.result.living_expenses_monthly).toBe(4600);
+  });
+
+  it.each([true, false])('keeps manual spending separate from inactive categories (builder: %s)', withBuilder => {
+    const inputs = example();
+    if (withBuilder) inputs.expense_builder!.mode = 'manual';
+    else inputs.expense_builder = undefined;
+    inputs.living_expenses_monthly = 7000;
+    const f = computeFlexibility(inputs, 0, { ...plan, floors: { ...plan.floors, living: 6500 } });
+    expect(f.dials[0]).toMatchObject({ key: 'living', usual: 7000, minimum: 6500, freed: 500 });
+    expect(f.available).toBe(500);
+  });
+});
+
+describe('replacement salary and price boundaries', () => {
+  it('checks price and pay boundaries across 250 reproducible mixed budgets', () => {
+    // Fixed seed keeps a failure replayable, including loans with no interest.
+    let seed = 20261220;
+    const draw = (max: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor(seed / 2 ** 32 * (max + 1));
+    };
+    const defaults = example();
+    for (let i = 0; i < 250; i++) {
+      const earner = i % 2 === 0 ? 1 : 2;
+      const salaryKey = earner === 1 ? 'earner1_wages_annual' : 'earner2_wages_annual';
+      const cushion = draw(3000);
+      const inputs = {
+        ...defaults, state: ['WA', 'CA', 'TX'][i % 3],
+        earner1_wages_annual: draw(550) * 1000, earner2_wages_annual: draw(450) * 1000,
+        home_price: draw(3500) * 1000, term_years: [15, 20, 30][draw(2)],
+        apr: i % 10 === 0 ? 0 : draw(1000) / 10000,
+        down_payment_pct: draw(100) / 100, hoa_monthly: draw(1000),
+        other_pre_tax_deductions_annual: draw(12000),
+      };
+      const result = computeFlexibility(inputs, cushion, {
+        earner, salary: draw(600) * 1000,
+        floors: { travel: draw(1500), dining: draw(850), retirement: draw(3000), savings: draw(1000) },
+      });
+      const name = 'budget ' + i;
+      const { usual, job, adjusted } = result;
+      expect(result.available, name).toBeCloseTo(result.dials.reduce((sum, d) => sum + d.freed, 0), 6);
+      expect(result.ceiling, name).toBe(Math.min(usual.monthlyCeiling, adjusted.monthlyCeiling));
+      for (const budget of [usual, job, adjusted]) {
+        const price = Math.floor(budget.monthlyCeiling / 1000) * 1000;
+        const evaluate = (home_price: number) => computeBudget({ ...budget.result.inputs, home_price }, cushion);
+        if (price > 0) expect(evaluate(price).monthlyFits, name).toBe(true);
+        // Compare raw dollars because the fit indicator tolerates half a cent of noise.
+        expect(evaluate(price + 1000).monthlyGap, name).toBeLessThan(0);
+      }
+      for (const [budget, threshold] of [[job, result.jobSalaryNeeded], [adjusted, result.adjustedSalaryNeeded]] as const) {
+        const fits = (pay: number) => computeBudget({ ...budget.result.inputs, [salaryKey]: pay }, cushion).monthlyFits;
+        expect(fits(threshold), name).toBe(true);
+        if (threshold > 0) expect(fits(threshold - 1000), name).toBe(false);
+      }
+    }
+  });
+
+  it('never asks for a raise when actual pay between two salary steps already fits', () => {
+    const inputs = { ...example(), earner1_wages_annual: 221_325 };
+    const target = computeBudget(inputs, 0).result.surplus_monthly;
+    for (const salary of [200_000, 221_325]) {
+      const f = computeFlexibility(inputs, target, { ...plan, salary, floors: {} });
+      expect(f.usual.monthlyFits).toBe(true);
+      expect(f.adjustedSalaryNeeded).toBe(221_325);
+    }
+  });
+
+  it.each([1, 2] as const)('checks both thresholds against adjacent $1,000 salaries for earner %i', earner => {
+    const inputs = { ...example(), other_pre_tax_deductions_annual: 5000 };
+    const key = earner === 1 ? 'earner1_wages_annual' : 'earner2_wages_annual';
+    const f = computeFlexibility(inputs, 750, { ...plan, earner, floors: { ...plan.floors, retirement: 2500 } });
+    for (const [scenario, minimum] of [[f.job, f.jobSalaryNeeded], [f.adjusted, f.adjustedSalaryNeeded]] as const) {
+      const fits = (salary: number) => computeBudget({ ...scenario.result.inputs, [key]: salary }, 750).monthlyFits;
+      expect(minimum % 1000).toBe(0);
+      expect(fits(minimum)).toBe(true);
+      expect(fits(minimum - 1000)).toBe(false);
+    }
+  });
+
+  it.each([0, 184_000, 185_000, 250_000, 20_000_000])('finds an exact boundary at %i with no extra rounding', salary => {
+    const inputs = { ...example(), home_price: 0, living_expenses_monthly: 0, expense_builder: undefined };
+    const target = computeBudget({ ...inputs, earner1_wages_annual: salary }, 0).result.surplus_monthly;
+    expect(computeFlexibility(inputs, target, plan).jobSalaryNeeded).toBe(salary);
+  });
+
+  it('returns infinity when no salary up to $20M works', () => {
+    const f = computeFlexibility({ ...example(), hoa_monthly: 20_000_000 }, 500, plan);
+    expect(f.jobSalaryNeeded).toBe(Infinity);
+    expect(f.adjustedSalaryNeeded).toBe(Infinity);
+    expect(f.ceiling).toBe(0);
+  });
+
+  it('finds a feasible offer even if a high state override turns the top of the salary range negative', () => {
+    const inputs = {
+      ...example(), home_price: 0, earner2_wages_annual: 0, state_effective_rate_override: .7,
+      pre_tax_retirement_monthly: 0, after_tax_retirement_monthly: 0, living_expenses_monthly: 0, expense_builder: undefined,
+    };
+    const f = computeFlexibility(inputs, 1800, plan);
+    expect(f.jobSalaryNeeded).toBeGreaterThan(185_000);
+    expect(f.jobSalaryNeeded).toBeLessThan(350_000);
+    const fits = (salary: number) => computeBudget({ ...inputs, earner1_wages_annual: salary }, 1800).monthlyFits;
+    expect(fits(f.jobSalaryNeeded)).toBe(true);
+    expect(fits(f.jobSalaryNeeded - 1000)).toBe(false);
+    expect(fits(20_000_000)).toBe(false);
+  });
+
+  it.each([{ apr: 0 }, { down_payment_pct: 1 }, { down_payment_pct: .1, hoa_monthly: 350 }])('keeps the target at the limiting price for %j', patch => {
+    const inputs = { ...example(), ...patch };
+    const f = computeFlexibility(inputs, 500, plan);
+    expect(computeFlexibility({ ...inputs, home_price: f.ceiling }, 500, plan).margin).toBeCloseTo(0, 6);
+    expect(computeFlexibility({ ...inputs, home_price: f.ceiling + 1000 }, 500, plan).margin).toBeLessThan(0);
+  });
+
+  it('uses the existing unbounded price convention when no cost varies with price', () => {
+    const f = computeFlexibility({ ...example(), down_payment_pct: 1, property_tax_rate_annual: 0,
+      maintenance_rate_annual: 0, insurance_rate_annual: 0 }, 500, plan);
+    expect(f.ceiling).toBe(Infinity);
+    expect(f.margin).toBeGreaterThan(0);
+  });
+});

@@ -5,7 +5,7 @@ import {
 } from '../engine/cashflowEngine.ts';
 import { splitIncome } from '../engine/incomeSplit.ts';
 import { createDefaultExpenseBuilder, syncLivingExpensesFromBuilder } from '../engine/expenseBuilder.ts';
-import { migrateInputs, DEFAULT_INPUTS } from '../components/InputPanel/defaults.ts';
+import { migrateInputs, DEFAULT_INPUTS } from '../engine/defaults.ts';
 import type { ScenarioInputs } from '../engine/types.ts';
 
 function makeInputs(overrides: Partial<ScenarioInputs> = {}): ScenarioInputs {

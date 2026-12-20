@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultInputs, migrateInputs } from '../components/InputPanel/defaults.ts';
+import { createDefaultInputs, migrateInputs } from '../engine/defaults.ts';
 import { computeExpenseScenarioTotal, getExpenseBuilderSummary, syncLivingExpensesFromBuilder } from '../engine/expenseBuilder.ts';
 import { childItemAmount, computeChildTotal, createChild } from '../engine/familyCosts.ts';
 import { activePlanLabel, compareFamilyPlans, normalizeFamilyInputs, setChildCount, startFamilyPlans, unreviewedChildren, updateFamilyChild, upgradeFamilyBuilder } from '../engine/familyPlanning.ts';

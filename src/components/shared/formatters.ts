@@ -24,6 +24,12 @@ export function fmtCurrencyExact(value: number): string {
   }).format(value);
 }
 
+/** Magnitude for “above” / “short” labels. Keep meaningful sub-dollar gaps visible. */
+export function fmtGap(value: number): string {
+  const amount = Math.abs(value);
+  return amount >= 0.005 && amount < 1 ? fmtCurrencyExact(amount) : fmtCurrency(amount);
+}
+
 /** Format as percent (0.2187 → "22%"). */
 export function fmtPercent(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;

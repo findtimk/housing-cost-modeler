@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 176" fill="none">
+  <defs>
+    <linearGradient id="fade"><stop stop-color="#123e38"/><stop offset="1" stop-color="#123e38" stop-opacity="0"/></linearGradient>
+    <path id="fir" d="M0 0 -8 22 -4 20 -13 34 -7 32 -17 51 -10 48 -21 65 -2 61 -2 72 2 72 2 61 21 65 10 48 17 51 7 32 13 34 4 20 8 22Z"/>
+    <g id="light"><path d="M0 0H19V28H0Z" fill="#edc98a"/><path d="M9 0V28M0 14H19" stroke="#27544c" stroke-width="2"/></g>
+  </defs>
+  <circle cx="240" cy="52" r="24" fill="#ebcf95"/>
+  <path d="M65 127 143 59 169 77 190 61 230 85 312 31 350 51V176H0Z" fill="#36695c"/>
+  <path d="M60 137 144 85 176 95 198 85 238 104 340 49V176H40Z" fill="#27564e"/>
+  <path d="M141 37q7 -1 10 4 0 -5 8 -6m9 14q4 -1 6 2 0 -3 5 -4" stroke="#82a99a" stroke-width="1.5" stroke-linecap="round"/>
+  <g fill="#59897a">
+    <use href="#fir" transform="translate(279 57) scale(.83 1.15)"/>
+    <use href="#fir" transform="translate(125 89) scale(.7 .9)"/>
+    <use href="#fir" transform="translate(92 105) scale(.52 .63)"/>
+    <use href="#fir" transform="translate(265 86) scale(.63 .9)"/>
+  </g>
+  <path d="M0 161 Q123 128 202 139 T320 119V176H0Z" fill="#457966"/>
+  <path d="M139 147V110L179 71 219 110V147Z" fill="#97b7a0"/>
+  <path d="M219 106H265V147H219Z" fill="#527f6d"/>
+  <path d="M130 112 179 65H236L275 112H221L179 73 138 112Z" fill="#0e3630"/>
+  <path d="M224 74V57H235V84Z" fill="#0e3630"/>
+  <path d="M131 112 179 66H236L274 112M179 66 226 112" stroke="#cee0c1" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M169 147V114H190V147Z" fill="#20473f"/>
+  <path d="M173 118H186V133H173Z" fill="#f8ce88"/>
+  <use href="#light" transform="translate(147 117) scale(.82)"/>
+  <use href="#light" transform="translate(195 117) scale(.82)"/>
+  <use href="#light" transform="translate(173 89) scale(.63)"/>
+  <use href="#light" transform="translate(229 117) scale(.82)"/>
+  <path d="M183 145Q125 169 181 177H232Q146 166 190 145" fill="#94b69b"/>
+  <g fill="#0f3834">
+    <use href="#fir" transform="translate(296 31) scale(1.1 1.85)"/>
+    <use href="#fir" transform="translate(265 84) scale(.81 1.05)"/>
+    <use href="#fir" transform="translate(115 99) scale(.62 .87)"/>
+    <path d="M0 165Q95 139 168 151L117 176H0ZM199 176Q269 141 320 142V176Z"/>
+  </g>
+  <path d="M0 0H150V176H0Z" fill="url(#fade)"/>
+</svg>
