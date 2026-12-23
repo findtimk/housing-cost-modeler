@@ -1,6 +1,15 @@
+# Household income and home prices
+
+- Run `npm test`, `npm run lint`, `npm run build` and `git diff --check`. The 418 tests include all 25 cells of a single-income example, proportional salaries, individual payroll exemptions, zero earnings, keyboard navigation and preview isolation.
+- To reproduce the grid from a fresh sample, use Future family, $452,000 and $0 annual salaries, a $1.8M home, $10,075 monthly living costs, $4,000 pre-tax retirement and $1,000 after-tax savings. Keep 25% down, 6.8% over 30 years and a $500 cushion. The center column shows $1,845 left at $452K, $323 left at $427K and a $1,200 deficit at $402K. At $226K per earner the center cell shows $768 left.
+- Chromium checks cover preview selection and keyboard controls, unchanged saved inputs, reload, salary splits and layout at 14 viewport widths from 320 to 1440 pixels.
+- To roll back just this table, use the procedure below with `rollback/before-household-grid` at `0c53880`. Both versions use the same v4 save. Changes to saved budgets in either version apply to both.
+
+---
+
 # Monthly budget and adjustable expenses
 
-## Current release
+## Previous release
 
 - Run `npm test`, `npm run lint`, `npm run build` and `git diff --check`. The automated suite includes 413 tests across 17 files, with 250 seeded comparisons of price and income boundaries.
 - The Chromium production preview was exercised between 320 and 1440 pixels wide. Checks include the sample budget, two different salaries, the $500,000 and $0 split, the two zero salaries, one-at-a-time pay examples, changing plans, choosing items, editing childcare, groceries and retirement, reload, removal, undo and reset.

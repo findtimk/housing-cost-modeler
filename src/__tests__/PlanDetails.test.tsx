@@ -22,7 +22,7 @@ let root: Root;
 
 function render(inputs = usual, plan = change, cushion = 500) {
   const result = computeFlexibility(inputs, cushion, plan);
-  act(() => root.render(<PlanDetails inputs={inputs} cushion={cushion} plan={plan} result={result} />));
+  act(() => root.render(<PlanDetails inputs={inputs} cushion={cushion} result={result} />));
 }
 
 async function toggle(index: number) {
@@ -36,13 +36,8 @@ async function toggle(index: number) {
 
 const picked = () => host.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')!;
 const readout = () => host.querySelector('[aria-live="polite"]')!.textContent;
-function vary(earner: 1 | 2) {
-  const control = host.querySelector('select')!;
-  act(() => {
-    control.value = String(earner);
-    control.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-}
+const cell = (row: number, column: number) => host.querySelector<HTMLButtonElement>(`[data-cell="${row}-${column}"]`)!;
+const rowLabels = () => Array.from(host.querySelectorAll('tbody th'), th => th.textContent);
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -57,7 +52,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('price and what-if pay comparison', () => {
+describe('household income and home price comparison', () => {
   it('opens on the adjusted plan and previews another cell without changing the budget', async () => {
     expect(host.querySelectorAll('details')).toHaveLength(2);
     expect(host.querySelector('table')).toBeNull();
@@ -66,7 +61,7 @@ describe('price and what-if pay comparison', () => {
     expect(host.querySelectorAll('button[tabindex="0"]')).toHaveLength(1);
     expect(readout()).toContain('$532/mo left');
     expect(readout()).toContain('$32 above your cushion');
-    const next = host.querySelector<HTMLButtonElement>('button[aria-label^="$200,000 pay, $1,700,000 home"]')!;
+    const next = host.querySelector<HTMLButtonElement>('button[aria-label^="$400,000 household income, $1,700,000 home"]')!;
     act(() => next.click());
     expect(picked()).toBe(next);
     expect(next.dataset.status).toBe('tight');
@@ -93,57 +88,77 @@ describe('price and what-if pay comparison', () => {
     expect(readout()).toContain('$165/mo short');
   });
 
-  it('keeps the $500k + $0 budget intact when switching which pay to vary', async () => {
-    const plan = { ...change, pay: { 1: 500_000, 2: 0 } };
-    render(usual, plan);
+  it('reproduces all 25 single-income cells across lower and higher household pay', async () => {
+    const plan = { pay: { 1: 452_000, 2: 0 }, changes: { living: 10_075, retirement: 4000 } };
+    render({ ...usual, home_price: 1_800_000 }, plan);
     await toggle(0);
-    const control = host.querySelector('select')!;
-    expect(control.labels?.[0].textContent).toContain('Vary pay for');
-    expect(control.value).toBe('1');
-    expect(host.textContent).toContain('Earner 2 stays at $0/year');
-    expect(picked().dataset.cell).toBe('2-2');
-    expect(readout()).toContain('$500,000 household income');
-    const budget = computeFlexibility(usual, 500, plan).adjusted;
-    const monthly = fmtSignedCurrency(budget.result.surplus_monthly);
-    expect(picked().getAttribute('aria-label')).toContain(monthly);
-    act(() => host.querySelector<HTMLButtonElement>('[data-cell="1-2"]')!.click());
-    act(() => control.focus());
-    vary(2);
-    expect(document.activeElement).toBe(control);
-    expect(host.textContent).toContain('Earner 1 stays at $500,000/year');
-    expect(picked().dataset.cell).toBe('0-2');
-    expect(picked().getAttribute('aria-label')).toContain(monthly);
-    expect(readout()).toContain('$500,000 household income');
-    act(() => host.querySelector<HTMLButtonElement>('[data-cell="1-2"]')!.click());
-    expect(readout()).toContain('$525,000 household income');
-    expect(plan.pay).toEqual({ 1: 500_000, 2: 0 });
+    expect(host.querySelector('select')).toBeNull();
+    expect(host.textContent).toContain('100% / 0%');
+    expect(rowLabels()).toEqual(['$402K', '$427K', '$452K', '$477K', '$502K']);
+    expect(picked()).toBe(cell(2, 2));
+    expect(readout()).toContain('$452,000 household income · $1,800,000 home');
+    expect(readout()).toContain('$1,845/mo left');
+    const matrix = [
+      [-502, -851, -1200, -1548, -1897],
+      [1020, 671, 323, -26, -375],
+      [2542, 2193, 1845, 1496, 1148],
+      [4064, 3716, 3367, 3019, 2670],
+      [5465, 5116, 4768, 4419, 4070],
+    ];
+    matrix.forEach((row, i) => row.forEach((left, j) => {
+      expect(cell(i, j).querySelector('.pd-wide')!.textContent).toBe(fmtSignedCurrency(left));
+      expect(cell(i, j).dataset.status).toBe(left < 0 ? 'deficit' : left < 500 ? 'tight' : 'fits');
+    }));
+    act(() => cell(1, 2).click());
+    expect(readout()).toContain('$177 below your cushion');
+    expect(cell(2, 2).querySelector('.pd-marker')).not.toBeNull();
+    expect(plan.pay).toEqual({ 1: 452_000, 2: 0 });
   });
 
-  it('defaults to the higher what-if pay and resets the preview when either wage changes', async () => {
-    render(usual, { ...change, pay: { 1: 180_000, 2: 240_000 } });
+  it.each([
+    [500000, 0, 475000, 0, '100% / 0%'],
+    [0, 500000, 0, 475000, '0% / 100%'],
+    [300000, 200000, 285000, 190000, '60% / 40%'],
+    [250000, 250000, 237500, 237500, '50% / 50%'],
+    [225111, 137654, 225111 * 337765 / 362765, 137654 * 337765 / 362765, '62.054% / 37.946%'],
+  ] as const)('keeps the exact split for %i and %i with earner-specific deductions', async (one, two, lowerOne, lowerTwo, split) => {
+    const inputs = { ...usual, earner2_pfml_exempt: true, earner2_wa_cares_exempt: true };
+    const plan = { ...change, pay: { 1: one, 2: two } };
+    render(inputs, plan);
     await toggle(0);
-    expect(host.querySelector('select')!.value).toBe('2');
-    for (const [one, two, total] of [[185_000, 240_000, '425,000'], [185_000, 230_000, '415,000']] as const) {
-      act(() => host.querySelector<HTMLButtonElement>('[data-cell="3-2"]')!.click());
-      render(usual, { ...change, pay: { 1: one, 2: two } });
-      expect(picked().dataset.cell).toBe('2-2');
-      expect(host.textContent).toContain('Earner 1 stays at $185,000/year');
-      expect(readout()).toContain(`$${total} household income`);
+    expect(host.textContent).toContain(split);
+    expect(picked()).toBe(cell(2, 2));
+    const monthly = computeFlexibility(inputs, 500, plan).adjusted.result.surplus_monthly;
+    expect(picked().ariaLabel).toContain(fmtSignedCurrency(monthly));
+    const lower = computeScenario({ ...inputs, earner1_wages_annual: lowerOne,
+      earner2_wages_annual: lowerTwo, living_expenses_monthly: 8950 });
+    expect(cell(1, 2).ariaLabel).toContain(fmtSignedCurrency(lower.surplus_monthly));
+  });
+
+  it('resets the preview when pay, the split alone, or the price changes', async () => {
+    await toggle(0);
+    for (const [one, two, price] of [[220000, 200000, 1650000], [220000, 230000, 1650000],
+      [450000, 0, 1650000], [450000, 0, 1750000]]) {
+      act(() => cell(3, 2).click());
+      render({ ...usual, home_price: price }, { ...change, pay: { 1: one, 2: two } });
+      expect(picked()).toBe(cell(2, 2));
+      expect(readout()).toContain(`$${(one + two).toLocaleString('en-US')} household income`);
     }
   });
 
-  it('holds the partner’s wages fixed when switching earners, including zero and irregular inputs', async () => {
+  it('starts at zero without negative axes and explains the equal split for higher rows', async () => {
     await toggle(0);
-    const plan = { ...change, pay: { 1: 250_000, 2: 0 } };
-    render({ ...usual, home_price: 27_300 }, plan, 0);
-    vary(2);
-    expect(picked().getAttribute('aria-label')).toContain('$0 pay, $27,300 home');
-    expect(picked().dataset.cell).toBe('0-0');
+    render({ ...usual, home_price: 27_300 }, { ...change, pay: { 1: 0, 2: 0 } }, 0);
+    expect(picked().ariaLabel).toContain('$0 household income, $27,300 home');
+    expect(picked()).toBe(cell(0, 0));
+    expect(rowLabels()).toEqual(['$0', '$25K', '$50K', '$75K', '$100K']);
+    expect(host.textContent).toContain('split equally');
     expect(host.querySelectorAll('button[data-status="tight"]')).toHaveLength(0);
-    act(() => host.querySelector<HTMLButtonElement>('[data-cell="1-1"]')!.click());
-    expect(readout()).toContain('$275,000 household income');
-    const scenario = computeScenario({ ...usual, earner2_wages_annual: 25_000, home_price: 77_300, living_expenses_monthly: 8_950 });
-    expect(picked().getAttribute('aria-label')).toContain(fmtSignedCurrency(scenario.surplus_monthly));
+    act(() => cell(1, 1).click());
+    expect(readout()).toContain('$25,000 household income');
+    const scenario = computeScenario({ ...usual, earner1_wages_annual: 12_500, earner2_wages_annual: 12_500,
+      home_price: 77_300, living_expenses_monthly: 8_950 });
+    expect(picked().ariaLabel).toContain(fmtSignedCurrency(scenario.surplus_monthly));
   });
 
   it('uses cents for a sub-dollar difference, including a near miss after changing the cushion', async () => {

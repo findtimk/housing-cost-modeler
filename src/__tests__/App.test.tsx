@@ -549,7 +549,7 @@ describe('affordability workspace', () => {
     const preview = host.querySelector<HTMLButtonElement>('[data-cell="3-3"]')!;
     act(() => preview.click());
     expect(preview.getAttribute('aria-pressed')).toBe('true');
-    expect(disclosure.textContent).toContain('$225,000 pay · $1,700,000 home');
+    expect(disclosure.textContent).toContain('$425,000 household income · $1,700,000 home');
     click('Edit usual expenses');
     enter('Food: Groceries monthly amount', '900');
     expect(loadWorkspace(window.localStorage)).toEqual(saved);

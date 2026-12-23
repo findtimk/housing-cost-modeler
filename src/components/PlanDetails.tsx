@@ -1,7 +1,8 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { CalculatorIcon, ChevronDownIcon, TableCellsIcon } from '@heroicons/react/24/outline';
 import { computeScenario } from '../engine/cashflowEngine.ts';
-import type { Earner, FlexPlan, FlexResult } from '../engine/flexibility.ts';
+import { inputsAtIncome } from '../engine/exploreEngine.ts';
+import type { FlexResult } from '../engine/flexibility.ts';
 import type { ScenarioInputs } from '../engine/types.ts';
 import { fmtCompactCurrency, fmtCurrency, fmtGap, fmtRate } from './shared/formatters.ts';
 import './plan-details.css';
@@ -9,7 +10,6 @@ import './plan-details.css';
 interface Props {
   inputs: ScenarioInputs;
   cushion: number;
-  plan: FlexPlan;
   result: FlexResult;
 }
 
@@ -65,43 +65,30 @@ function status(left: number, cushion: number) {
   return left < cushion - 0.005 ? 'tight' : 'fits';
 }
 
-function PriceMap({ inputs, plan, cushion }: Omit<Props, 'result'>) {
-  const [earner, setEarner] = useState<Earner>(plan.pay[2] > plan.pay[1] ? 2 : 1);
-  const partner = earner === 1 ? 2 : 1;
-  const other = plan.pay[partner];
-  const salaryKey = earner === 1 ? 'earner1_wages_annual' : 'earner2_wages_annual';
-  const pay = axis(plan.pay[earner], 25_000);
+function PriceMap({ inputs, cushion }: Omit<Props, 'result'>) {
+  const first = inputs.earner1_wages_annual;
+  const total = first + inputs.earner2_wages_annual;
+  const incomes = axis(total, 25_000);
   const prices = axis(inputs.home_price, 50_000);
   const [preview, select] = useState<{ row: number; column: number } | null>(null);
-  const selection = preview ?? { row: pay.current, column: prices.current };
-  const rows = pay.values.map(salary => prices.values.map(price => {
-    const result = computeScenario({ ...inputs, [salaryKey]: salary, home_price: price });
-    return { salary, price, left: result.surplus_monthly };
+  const selection = preview ?? { row: incomes.current, column: prices.current };
+  const rows = incomes.values.map(income => prices.values.map(price => {
+    // Keep exact wages on the current row, even when the ratio is a repeating decimal.
+    const scenario = income === total ? { ...inputs, home_price: price } : inputsAtIncome(inputs, income, price);
+    return { income, price, left: computeScenario(scenario).surplus_monthly };
   }));
   const picked = rows[selection.row][selection.column];
   const gap = picked.left - cushion;
   return (
     <>
-      <div className="pd-earner">
-        <label>Vary pay for
-          <select value={earner} onChange={event => {
-            setEarner(event.currentTarget.value === '1' ? 1 : 2);
-            select(null);
-          }}>
-            <option value="1">Earner 1</option>
-            <option value="2">Earner 2</option>
-          </select>
-        </label>
-        <span>Earner {partner} stays at {fmtCurrency(other)}/year</span>
-      </div>
       <p className="pd-note">
-        Each cell shows dollars left per month with your planned spending. Rows show annual pay and columns show home prices.
+        See how much you’d have left each month after housing, spending and savings. Select a cell to preview it.
         <span className="sr-only">Use the arrow keys to compare cells.</span>
       </p>
-      <table className="pd-map" aria-label={`Monthly dollars left with your planned spending by earner ${earner} pay and home price`}>
+      <table className="pd-map" aria-label="Monthly dollars left by annual household income and home price">
         <thead>
           <tr>
-            <th scope="col">Pay</th>
+            <th scope="col" aria-label="Annual household income">Annual HHI</th>
             {prices.values.map(price => <th key={price} scope="col" aria-label={fmtCurrency(price)}>
               {fmtCompactCurrency(price)}
             </th>)}
@@ -109,16 +96,16 @@ function PriceMap({ inputs, plan, cushion }: Omit<Props, 'result'>) {
         </thead>
         <tbody>
           {rows.map((cells, row) => <tr key={row}>
-            <th scope="row" aria-label={fmtCurrency(cells[0].salary)}>{fmtCompactCurrency(cells[0].salary)}</th>
-            {cells.map(({ salary, price, left }, column) => {
-              const current = row === pay.current && column === prices.current;
+            <th scope="row" aria-label={fmtCurrency(cells[0].income)}>{fmtCompactCurrency(cells[0].income)}</th>
+            {cells.map(({ income, price, left }, column) => {
+              const current = row === incomes.current && column === prices.current;
               const selected = row === selection.row && column === selection.column;
               const state = status(left, cushion);
               const label = state === 'fits' ? 'meets cushion' : state === 'tight' ? 'below cushion' : 'deficit';
               return (
                 <td key={column}>
                   <button type="button" data-cell={`${row}-${column}`} data-status={state}
-                    aria-label={`${fmtCurrency(salary)} pay, ${fmtCurrency(price)} home, ${balance(left)} per month, ${label}${current ? ', your inputs' : ''}`}
+                    aria-label={`${fmtCurrency(income)} household income, ${fmtCurrency(price)} home, ${balance(left)} per month, ${label}${current ? ', your inputs' : ''}`}
                     aria-pressed={selected} tabIndex={selected ? 0 : -1}
                     onFocus={() => select({ row, column })} onClick={() => select({ row, column })}
                     onKeyDown={event => moveCell(event, row, column)}>
@@ -140,14 +127,20 @@ function PriceMap({ inputs, plan, cushion }: Omit<Props, 'result'>) {
       </div>
       <div className="pd-pick" aria-live="polite" aria-atomic="true">
         <div>
-          <strong>Earner {earner} · {fmtCurrency(picked.salary)} pay · {fmtCurrency(picked.price)} home</strong>
-          <p>{fmtCurrency(picked.salary + other)} household income · {fmtCurrency(picked.price * inputs.down_payment_pct)} down</p>
+          <strong>{fmtCurrency(picked.income)} household income · {fmtCurrency(picked.price)} home</strong>
+          <p>{fmtCurrency(picked.price * inputs.down_payment_pct)} down</p>
         </div>
         <div>
           <strong>{fmtGap(picked.left)}/mo {picked.left < -0.005 ? 'short' : 'left'}</strong>
           <p>{Math.abs(gap) <= 0.005 ? 'At your cushion' : `${fmtGap(gap)} ${gap > 0 ? 'above' : 'below'} your cushion`}</p>
         </div>
       </div>
+      <p className="pd-note pd-split">
+        {total === 0
+          ? 'Both salaries are $0, so higher incomes are split equally.'
+          : <>Each row keeps your what-if income split ({fmtRate(first / total)} / {fmtRate(inputs.earner2_wages_annual / total)}).</>}
+        {' '}Adjust the salaries above to change the split.
+      </p>
     </>
   );
 }
@@ -180,7 +173,7 @@ function Ledger({ name, lines, result }: { name: string; lines: LedgerLine[]; re
   );
 }
 
-function Breakdown({ inputs, result, cushion }: Omit<Props, 'plan'>) {
+function Breakdown({ inputs, result, cushion }: Props) {
   const home = result.usual.result.housing;
   const cashflow: LedgerLine[] = [
     ['Gross pay', b => b.result.gross_monthly],
@@ -243,12 +236,13 @@ function Breakdown({ inputs, result, cushion }: Omit<Props, 'plan'>) {
   );
 }
 
-export function PlanDetails({ inputs, plan, result, cushion }: Props) {
+export function PlanDetails({ inputs, result, cushion }: Props) {
+  const adjusted = result.adjusted.result.inputs;
   return (
     <div className="pd">
-      <Disclosure title="Compare pay & home prices" icon={<TableCellsIcon />}>
-        <PriceMap key={`${plan.pay[1]}-${plan.pay[2]}-${inputs.home_price}`}
-          inputs={result.adjusted.result.inputs} plan={plan} cushion={cushion} />
+      <Disclosure title="Household income & home prices" icon={<TableCellsIcon />}>
+        <PriceMap key={`${adjusted.earner1_wages_annual}-${adjusted.earner2_wages_annual}-${adjusted.home_price}`}
+          inputs={adjusted} cushion={cushion} />
       </Disclosure>
       <Disclosure title="Monthly breakdown" icon={<CalculatorIcon />}>
         <Breakdown inputs={inputs} result={result} cushion={cushion} />

@@ -78,7 +78,7 @@ export function App() {
         <Results result={result} plan={plan} cushion={cushion} />
         <Lifestyle editor={editor} result={result} open={() => setDialog('expenses')} />
       </div>
-      <PlanDetails inputs={inputs} plan={plan} result={result} cushion={cushion} />
+      <PlanDetails inputs={inputs} result={result} cushion={cushion} />
       <footer className="model-notes">Monthly planning estimate · Price limits round down to $1,000. Pay thresholds use $1,000 steps and your exact pay. Available cash and lender approval are separate.</footer>
       <MobileResult result={result} />
     </main>
