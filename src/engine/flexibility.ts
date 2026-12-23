@@ -144,13 +144,21 @@ export function computeFlexibility(inputs: ScenarioInputs, cushion: number, plan
   const visible = new Set([...(plan.visible ?? QUICK_KEYS), ...changed.map(row => row.key)]);
   const dials = [...visible].flatMap(key => byKey.get(key) ?? []);
   const payChanged = pay[1] !== inputs.earner1_wages_annual || pay[2] !== inputs.earner2_wages_annual;
+  const spendingChanged = changed.some(row => !row.isSaving);
+  const savingsChanged = changed.some(row => row.isSaving);
+  const adjustmentLabel = [spendingChanged && 'spending', savingsChanged && 'savings'].filter(Boolean).join(' & ');
   const comparisons = [
-    { title: 'Usual budget', short: 'Usual', budget: usual },
-    ...(payChanged ? [{ title: 'Income change only', short: 'New pay', budget: job }] : []),
-    ...(changed.length ? [{ title: payChanged ? 'New pay & budget' : 'Budget changes', short: 'Your plan', budget: adjusted }] : []),
+    { title: 'Baseline', short: 'Baseline', budget: usual },
+    ...(payChanged ? [{ title: 'Income change only', short: 'Income only', budget: job }] : []),
   ];
+  if (adjustmentLabel) {
+    let title = adjustmentLabel[0].toUpperCase() + adjustmentLabel.slice(1) + ' changes';
+    if (payChanged) title = spendingChanged && savingsChanged ? 'Income, spending & savings' : 'Income + ' + adjustmentLabel + ' changes';
+    comparisons.push({ title, short: 'What-if', budget: adjusted });
+  }
   return {
     usual, job, adjusted, choices, dials, comparisons, payChanged, savingChange, changesCount: changed.length,
+    adjustmentLabel,
     needed: Math.max(0, -job.monthlyGap),
     available: adjusted.result.surplus_monthly - job.result.surplus_monthly,
     margin: adjusted.monthlyGap,

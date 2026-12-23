@@ -32,23 +32,23 @@ export function BudgetSettings({ inputs, example, onClose, onSave, onReset }: Pr
     <div className="settings-surface">
       <header className="dialog-heading"><h2>Budget settings</h2><button className="icon-button" aria-label="Close budget settings" onClick={onClose}><XMarkIcon /></button></header>
       <div className="settings-body">
-        {example && <p className="sample-help">This budget starts with sample amounts. Enter your usual pay, savings and mortgage terms here. Review living costs under Edit usual expenses.</p>}
+        {example && <p className="sample-help">This budget starts with sample amounts. Enter your income, savings and mortgage terms here. Review living costs under “Edit budget”.</p>}
         <fieldset>
-          <legend>Usual annual pay</legend>
+          <legend>Baseline annual income</legend>
           <div className="fields">
             <Field label="Earner 1"><NumberField prefix="$" value={draft.earner1_wages_annual} onChange={v => set({ earner1_wages_annual: v })} max={20_000_000} precision={0} /></Field>
             <Field label="Earner 2"><NumberField prefix="$" value={draft.earner2_wages_annual} onChange={v => set({ earner2_wages_annual: v })} max={20_000_000} precision={0} /></Field>
           </div>
-          <p className="field-help"><strong>Usual household income {fmtCurrency(draft.earner1_wages_annual + draft.earner2_wages_annual)}/yr.</strong> Use gross wages before taxes. What-if pay stays separate. Use “Match usual pay” on the main screen to copy these amounts.</p>
+          <p className="field-help"><strong>Baseline household income {fmtCurrency(draft.earner1_wages_annual + draft.earner2_wages_annual)}/yr.</strong> Enter pay before taxes. Saving sets your baseline and leaves what-if income unchanged. Use “Reset to baseline” on the main screen to copy both salaries.</p>
         </fieldset>
         <fieldset>
-          <legend>Usual monthly budget</legend>
+          <legend>Baseline monthly budget</legend>
           <div className="fields">
             <Field label="Pre-tax retirement"><NumberField prefix="$" value={draft.pre_tax_retirement_monthly} onChange={v => set({ pre_tax_retirement_monthly: v })} /></Field>
             <Field label="After-tax savings"><NumberField prefix="$" value={draft.after_tax_retirement_monthly} onChange={v => set({ after_tax_retirement_monthly: v })} /></Field>
             {manual && <Field label="Living costs"><NumberField prefix="$" value={draft.living_expenses_monthly} onChange={v => set({ living_expenses_monthly: v })} /></Field>}
           </div>
-          <p className="field-help">Exclude savings already in living expenses. {manual ? 'Use Edit usual expenses to set up separate family plans.' : <>Use Edit usual expenses to change {activePlanLabel(draft)} costs ({fmtCurrency(draft.living_expenses_monthly)}/mo).</>}</p>
+          <p className="field-help">Exclude savings already in living expenses. {manual ? 'Use “Edit budget” to set up separate family plans.' : <>Use “Edit budget” to change {activePlanLabel(draft)} costs ({fmtCurrency(draft.living_expenses_monthly)}/mo).</>}</p>
         </fieldset>
         <fieldset>
           <legend>Home & mortgage</legend>

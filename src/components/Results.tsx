@@ -66,7 +66,7 @@ export function Results({ result, plan, cushion }: Props) {
         <h2>At {price} · {label}</h2>
         <div className="limit">{fmtGap(left)} <span>{left < -.005 ? 'short' : 'left'} / month</span></div>
         <p className="cushion-result">{Math.abs(margin) < .005 ? 'Right at' : relative(margin)} your {fmtCurrency(cushion)} cushion</p>
-        <p className="basis">{fmtCurrency(adjusted.result.tax.wages_annual)}/yr · {hasChanges ? 'With your changes' : 'Usual spending & savings'}</p>
+        <p className="basis">Based on {fmtCurrency(adjusted.result.tax.wages_annual)} in annual household income</p>
       </div>
       <div className="monthly-math">
         <div><span>{adjusted.spendable < 0 ? 'After deductions' : 'Take-home pay'}</span><strong>{fmtCurrency(adjusted.spendable)}</strong></div>
@@ -75,8 +75,8 @@ export function Results({ result, plan, cushion }: Props) {
         <div><span>Housing</span><strong>{fmtCurrency(adjusted.result.housing.housing_total_monthly)}</strong></div>
       </div>
       <div className="impact-note">
-        {hasChanges ? <>Your changes {Math.abs(available) < .005 ? 'balance out' : <>leave you <b>{fmtGap(available)}/mo {available > 0 ? 'more' : 'less'}</b></>} compared with keeping your usual spending and savings.</>
-          : adjusted.monthlyFits ? 'You can keep your usual spending and savings at this income.' : <>You’d need to free up <b>{fmtGap(margin)}/mo</b> to reach your cushion.</>}
+        {hasChanges ? <>Your {result.adjustmentLabel} changes {Math.abs(available) < .005 ? 'balance out' : <>{available > 0 ? 'free up' : 'use'} <b>{fmtGap(available)}/mo</b>{available < 0 && ' more'}</>}.</>
+          : adjusted.monthlyFits ? 'You can maintain your planned spending and savings at this income.' : <>You’d need to free up <b>{fmtGap(margin)}/mo</b> to reach your cushion.</>}
         {hasChanges && !adjusted.monthlyFits && <> You need {fmtGap(margin)}/mo more to reach your cushion.</>}
         {hasChanges && job.monthlyFits && available > .005 && ' You already meet your target without cuts.'}
         {adjusted.spendable < 0 && <p className="note-warning">Your planned pre-tax contributions and deductions exceed pay after taxes. Review them for this income.</p>}
@@ -90,7 +90,7 @@ export function Results({ result, plan, cushion }: Props) {
       </div>
       <small>{!Number.isFinite(limit) ? 'The current settings add no monthly cost as home prices rise.'
         : adjusted.monthlyCeiling <= 0 ? 'There’s no room for additional housing costs while keeping your cushion.'
-        : <>To keep {fmtCurrency(cushion)}/mo left over{limit > 0 ? <> at that price, you’d put {fmtCurrency(limit * inputs.down_payment_pct)} down ({fmtRate(inputs.down_payment_pct)})</> : ', the home would need to cost under $1,000'}.</>}</small>
+        : <>To keep {fmtCurrency(cushion)}/mo left over{limit > 0 ? <> at that price, you’d need a {fmtRate(inputs.down_payment_pct)} down payment of {fmtCurrency(limit * inputs.down_payment_pct)}</> : ', the home would need to cost under $1,000'}.</>}</small>
     </section>
     {!single && <section className="sheet comparison" aria-label="Scenario comparison">
       <h2><ChartBarIcon />Compare at {price}</h2>
@@ -107,7 +107,7 @@ export function Results({ result, plan, cushion }: Props) {
           </tr>;
         })}</tbody>
       </table>
-      {!usual.monthlyFits && adjusted.monthlyFits && <p className="note-warning">Your usual budget falls {fmtGap(usual.monthlyGap)}/mo short of your cushion at {price}.</p>}
+      {!usual.monthlyFits && adjusted.monthlyFits && <p className="note-warning">Your baseline budget falls {fmtGap(usual.monthlyGap)}/mo short of your cushion at {price}.</p>}
     </section>}
   </div>;
 }

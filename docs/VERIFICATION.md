@@ -1,3 +1,12 @@
+# Baseline and what-if wording
+
+- Run `npm test`, `npm run lint`, `npm run build` and `git diff --check`. The 420 tests cover the result card, income and budget edits, comparison labels, down payment previews and saved inputs.
+- In a fresh Future family sample, set the home to $1.7M and salaries to $388K and $23K. The income line should identify $411K in annual household income. The result should show $1,546 left each month, $1,046 above the cushion. The down payment at 25% is $425K. Previewing $1.8M should show a $450K down payment.
+- Verify that Reset to baseline restores both salaries and keeps spending edits. Reset changes in Spending & savings should preserve both salaries.
+- The local rollback tag is `rollback/before-baseline-labels` at `b3b7da0`. Use the switch and rebuild instructions below. Both versions share the same v4 save.
+
+---
+
 # Household income and home prices
 
 - Run `npm test`, `npm run lint`, `npm run build` and `git diff --check`. The 418 tests include all 25 cells of a single-income example, proportional salaries, individual payroll exemptions, zero earnings, keyboard navigation and preview isolation.

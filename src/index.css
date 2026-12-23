@@ -74,6 +74,7 @@ small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; 
   align-items: center; gap: 14px; margin-top: 14px;
 }
 .pay-row small { white-space: nowrap; }
+.income-help { font-size: 13px; }
 .cushion-line .numeric { width: 126px; }
 .income-summary { background: var(--soft); color: var(--pine); padding: 12px 14px; margin-top: 16px; border-radius: 10px; font-size: 14px; font-weight: 590; }
 .income-summary .line { flex-wrap: wrap; gap: 2px 8px; }
@@ -249,7 +250,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .dial-head, .dial-row { grid-template-columns: minmax(0,1fr) 84px 54px 25px; gap: 0 4px; }
 }
 @media (max-width: 570px) {
-  .pay-row { grid-template-columns: 94px minmax(0, 1fr) 114px; gap: 9px; }
+  .pay-row { grid-template-columns: minmax(108px,auto) minmax(0, 1fr) 114px; gap: 9px; }
   .pay-row .number-field { padding-inline: 7px; }
   .income-summary { font-size: 13px; padding: 10px; }
   .income-summary output { font-size: 19px; }
@@ -265,7 +266,7 @@ body:has(dialog[open]) { overflow: hidden; }
 
 /* Household context and monthly result */
 .workspace-heading .plan-title { display: block; }
-.plan-context { display: flex; gap: 3px 15px; align-items: center; flex-wrap: wrap; margin-top: 5px; font-size: 13px; color: var(--muted); }
+.plan-context { display: flex; gap: 3px 15px; align-items: center; flex-wrap: wrap; margin-top: 5px; font-size: 13px; color: var(--muted); text-wrap: pretty; }
 .review-link { font-size: 13px; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 .limit span { color: #eaf5ed; font-size: 20px; font-weight: 500; letter-spacing: -.02em; white-space: nowrap; }
 .hero h2 { font-size: 16px; max-width: 77%; overflow-wrap: anywhere; }

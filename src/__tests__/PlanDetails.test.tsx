@@ -65,11 +65,11 @@ describe('household income and home price comparison', () => {
     act(() => next.click());
     expect(picked()).toBe(next);
     expect(next.dataset.status).toBe('tight');
-    expect(readout()).toContain('$425,000 down');
+    expect(readout()).toContain('Down payment (25%) $425,000');
     expect(readout()).toContain('$317 below your cushion');
     await toggle(0);
     await toggle(0);
-    expect(readout()).toContain('$412,500 down');
+    expect(readout()).toContain('Down payment (25%) $412,500');
   });
 
   it('moves the active Tab stop by keyboard and stops at the edge', async () => {
@@ -98,6 +98,7 @@ describe('household income and home price comparison', () => {
     expect(picked()).toBe(cell(2, 2));
     expect(readout()).toContain('$452,000 household income · $1,800,000 home');
     expect(readout()).toContain('$1,845/mo left');
+    expect(readout()).toContain('Down payment (25%) $450,000');
     const matrix = [
       [-502, -851, -1200, -1548, -1897],
       [1020, 671, 323, -26, -375],
@@ -180,8 +181,9 @@ it('reconciles all three cash flows and shows upfront amounts without requiring 
     const labels = Array.from(host.querySelectorAll('tbody th'));
     return Array.from(labels.find(th => th.textContent === name)!.parentElement!.querySelectorAll('td'), td => td.textContent);
   }
-  expect(host.textContent).toContain('New pay');
-  expect(host.querySelector('thead th:nth-child(3)')?.textContent).toBe('New pay');
+  expect(Array.from(host.querySelectorAll('.pd-ledger:first-child thead th'), th => th.textContent))
+    .toEqual(['Monthly cash flow', 'Baseline', 'Income only', 'What-if']);
+  expect(host.querySelector('thead th:nth-child(3)')?.textContent).toBe('Income only');
   expect(line('Money left')).toEqual(['+$2,577', '−$468', '+$532']);
   expect(line('Vs. cushion')).toEqual(['+$2,077', '−$968', '+$32']);
   expect(line('Housing')).toEqual(['-$11,505', '-$11,505', '-$11,505']);

@@ -15,15 +15,15 @@ For a production preview, run `npm run build` followed by `npm run preview -- --
 
 ## Try a budget
 
-1. **Budget settings** sets usual annual wages for each earner, monthly savings, mortgage terms and taxes. **Edit usual expenses** changes the usual cost of living, including childcare. Each editor has a draft. Save to apply or close to discard.
+1. **Budget settings** sets baseline annual income for each earner, monthly savings, mortgage terms and taxes. **Edit budget** changes baseline living costs, including childcare. Each editor has a draft. Save to apply or close to discard.
 2. Choose **Today** or **Future family**, type a home price and set your target monthly cushion. The price buttons move in $50,000 steps. The down payment and ownership cost update immediately. Upfront cash is informational.
-3. Use the two **What-if annual pay** sliders or enter exact gross salaries, including $0, up to $20M each. Their sum is the what-if household income. Each salary stays where you set it, even if usual pay changes. **Match usual pay** copies both amounts from Budget settings in one undoable action.
-4. In **Spending & savings**, use **Choose items** to add or remove shortcuts. You can try higher or lower costs, including childcare for an active child. Removing a shortcut restores its usual amount. **Reset changes** restores all amounts while keeping the shortcuts. Each plan remembers its own changes and choices.
-5. The headline shows the monthly balance at the selected price, including the cushion. The line beneath compares it with your target. The comparison only appears when pay or the budget differs. Income changes use usual spending first, then the final row applies any spending or savings edits.
+3. Use the two **What-if income** sliders or enter exact gross salaries, including $0, up to $20M each. Their sum is the what-if household income. Each salary stays where you set it, even if baseline income changes. **Reset to baseline** copies both amounts from Budget settings in one undoable action.
+4. In **Spending & savings**, use **Choose items** to add or remove shortcuts. You can try higher or lower costs, including childcare for an active child. Removing a shortcut restores its baseline amount. **Reset changes** restores all amounts while keeping the shortcuts. Each plan remembers its own changes and choices.
+5. The headline shows the monthly balance at the selected price, including the cushion. The line beneath compares it with your target. The comparison only appears when pay or the budget differs. Income changes use baseline spending and savings first, then the final row applies any spending or savings edits.
 6. Expand **Household income & home prices** to compare monthly cash left across five annual household incomes and five home prices. Rows step by $25,000 and prices by $50,000. Each row preserves the two what-if salaries’ proportions. If both salaries are zero, the preview splits higher incomes equally. Select a cell or use arrow keys to preview it without changing your budget.
 7. Expand **Monthly breakdown** for cash flows, taxes, ownership costs, loan, down payment and an illustrative 2% closing-cost estimate.
 
-The price limit uses the active what-if pay and spending changes, with a fixed down payment percentage. It shows the down payment at that limit separately. The salary examples use the selected home and vary one earner at a time. Each holds the other earner at their what-if pay, so the two minimum salaries cannot be added together.
+The price limit uses the active what-if income and spending changes, with a fixed down payment percentage. It shows the down payment at that limit separately. The salary examples use the selected home and vary one earner at a time. Each holds the other earner at their what-if income, so the two minimum salaries cannot be added together.
 
 ## Assumptions and limits
 
@@ -43,6 +43,6 @@ The price limit uses the active what-if pay and spending changes, with a fixed d
 
 ### Saved budgets
 
-The app reads `home-affordability-workspace-v4` first. A v3 budget retains both salaries and existing spending cuts. A v2 budget imports the selected salary and the other earner’s usual pay. Earlier budgets use valid lower pay amounts from the old income range or illustrate a $50,000 pay cut for the higher earner, down to $0. A fresh example starts with no spending cuts.
+The app reads `home-affordability-workspace-v4` first. A v3 budget retains both salaries and existing spending cuts. A v2 budget imports the selected salary and the other earner’s baseline income. Earlier budgets use valid lower pay amounts from the old income range or illustrate a $50,000 pay cut for the higher earner, down to $0. A fresh example starts with no spending cuts.
 
 The app only writes v4 on edits. Rolling back to the previous app shows the prior version’s budget. Returning to this version restores the v4 budget. Changes in the two versions do not synchronize. Clearing browser site data removes local saves. Use a new storage key for future incompatible changes and retain a read-only migration path.

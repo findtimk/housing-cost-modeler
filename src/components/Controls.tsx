@@ -50,9 +50,9 @@ function PayRow({ editor, earner }: { editor: WorkspaceEditor; earner: Earner })
     setExtent(Math.max(extent, amount, value));
     edit({ pay: { ...pay, [earner]: amount } }, 'pay-' + earner);
   }
-  const label = 'Earner ' + earner + ' what-if annual pay';
+  const label = 'Earner ' + earner + ' what-if annual income';
   return <div className="pay-row">
-    <div>Earner {earner}<small>Usual {fmtCurrency(usual)}</small></div>
+    <div>Earner {earner}<small>Baseline {fmtCurrency(usual)}</small></div>
     <Slider label={'Adjust ' + label} value={value} max={max} step={1000} change={change} finish={finish} />
     <NumberField aria-label={label} prefix="$" precision={0} max={20_000_000} value={value} onChange={change} />
   </div>;
@@ -79,15 +79,16 @@ export function HomeAndJob({ editor, result, open }: Props) {
       </div>
     </div>
     <div className="home-cost">
-      <span>{fmtRate(inputs.down_payment_pct)} down <b data-testid="down">{fmtCurrency(price * inputs.down_payment_pct)}</b></span>
+      <span>Down payment ({fmtRate(inputs.down_payment_pct)}) <b data-testid="down">{fmtCurrency(price * inputs.down_payment_pct)}</b></span>
       <span>Housing <b>{fmtCurrency(result.usual.result.housing.housing_total_monthly)}/mo</b></span>
     </div>
     {inputs.down_payment_pct < .2 && <p className="note-warning">Estimate excludes mortgage insurance below 20% down.</p>}
     <div className="line job-line">
-      <h2><BriefcaseIcon />What-if annual pay</h2>
-      <button className="text-button" disabled={usualPay[1] === pay[1] && usualPay[2] === pay[2]}
-        onClick={() => edit({ pay: usualPay })}><ArrowUturnLeftIcon />Match usual pay</button>
+      <h2><BriefcaseIcon />What-if income</h2>
+      <button className="text-button" title="Restore both incomes from Budget settings" disabled={usualPay[1] === pay[1] && usualPay[2] === pay[2]}
+        onClick={() => edit({ pay: usualPay })}><ArrowUturnLeftIcon />Reset to baseline</button>
     </div>
+    <p className="helper income-help">Enter annual pay before tax. Set your baseline in Budget settings.</p>
     <PayRow editor={editor} earner={1} />
     <PayRow editor={editor} earner={2} />
     <div className="income-summary">
@@ -96,8 +97,8 @@ export function HomeAndJob({ editor, result, open }: Props) {
         <output aria-label="What-if annual household income">{fmtCurrency(result.job.result.tax.wages_annual)}</output>
       </div>
       <div className="line income-context">
-        <span>Usual {fmtCurrency(result.usual.result.tax.wages_annual)}/yr</span>
-        <span>Pay alone {fmtSignedCurrency(result.job.spendable - result.usual.spendable)}/mo after tax</span>
+        <span>Baseline {fmtCurrency(result.usual.result.tax.wages_annual)}/yr</span>
+        <span>Take-home change {fmtSignedCurrency(result.job.spendable - result.usual.spendable)}/mo</span>
       </div>
     </div>
     <div className="line cushion-line">
@@ -132,7 +133,7 @@ function AdjustmentRow({ row, update, remove, finish }: {
     <span className={freed > .005 ? 'gain' : freed < -.005 ? 'short' : 'kept'}>
       {Math.abs(freed) < .005 ? '—' : (freed > 0 ? '+' : '−') + fmtGap(freed)}
     </span>
-    <button className="remove-row" aria-label={'Remove ' + label + ' adjustment'} title="Remove and restore usual amount" onClick={remove}><XMarkIcon /></button>
+    <button className="remove-row" aria-label={'Remove ' + label + ' adjustment'} title="Remove and restore baseline amount" onClick={remove}><XMarkIcon /></button>
   </div>;
 }
 
@@ -148,7 +149,7 @@ function ChooseExpenses({ result, onSave, close }: {
         <button className="icon-button" aria-label="Close expense choices" onClick={close}><XMarkIcon /></button>
       </header>
       <div className="settings-body choice-body">
-        <p className="helper">Check the items you want to try changing. Unchecking an item restores its usual amount in this plan.</p>
+        <p className="helper">Check the items you want to try changing. Unchecking an item restores its baseline amount.</p>
         {[...groups].map(group => <fieldset key={group}>
           <legend>{group}</legend>
           {result.choices.filter(d => d.group === group).map(row =>
@@ -162,7 +163,7 @@ function ChooseExpenses({ result, onSave, close }: {
               <span>{row.label}</span><span>{fmtCurrency(row.usual)}/mo</span>
             </label>)}
         </fieldset>)}
-        <p className="helper">Only active costs appear here. Use Edit usual expenses to add costs or change childcare arrangements.</p>
+        <p className="helper">Only active costs appear here. Use “Edit budget” to add costs or change childcare arrangements.</p>
       </div>
       <footer className="settings-actions"><button className="button" onClick={close}>Cancel</button>
         <button className="button primary" onClick={() => onSave([...selected])}>Apply choices</button>
@@ -196,12 +197,12 @@ export function Lifestyle({ editor, result, open }: Props) {
       <h2>Spending & savings</h2>
       <button className="text-button" onClick={() => setChoosing(true)}><PlusIcon />Choose items</button>
     </div>
-    <p className="helper">Customize these shortcuts for {activePlanLabel(inputs)}. Changes apply only to your what-if budget. A + means more cash left each month.</p>
-    {keys.length > 0 && <div className="dial-head" aria-hidden="true"><span>Usual / mo</span><span>Plan</span><span>Impact</span></div>}
+    <p className="helper">These changes apply only to your what-if budget for {activePlanLabel(inputs)}. A + means more cash left each month.</p>
+    {keys.length > 0 && <div className="dial-head" aria-hidden="true"><span>Baseline / mo</span><span>What-if</span><span>Impact</span></div>}
     {result.dials.map(row => <AdjustmentRow key={scope + row.key} row={row} finish={finish}
       update={amount => adjust(row, amount)} remove={() => choose(keys.filter(key => key !== row.key))} />)}
     <div className="line lifestyle-foot">
-      <button className="text-button" onClick={open}><PencilSquareIcon />Edit usual expenses</button>
+      <button className="text-button" onClick={open}><PencilSquareIcon />Edit budget</button>
       <button className="text-button" disabled={!result.changesCount}
         onClick={() => edit({ changesByScenario: { ...changesByScenario, [scope]: {} } })}>
         <ArrowUturnLeftIcon />Reset changes

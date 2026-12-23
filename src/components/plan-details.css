@@ -64,6 +64,7 @@
 .pd-key [data-status] { width: 12px; height: 12px; border-radius: 3px; border: 1px solid color-mix(in srgb, currentColor 32%, transparent); }
 .pd-pick { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border-radius: 10px; background: #f4f7f6; }
 .pd-pick strong { font-size: 15px; font-weight: 650; }
+.pd-pick p strong { font-size: inherit; font-weight: 600; color: var(--ink); }
 .pd-pick div + div { text-align: right; }
 .pd-pick p { font-size: 13px; color: var(--muted); margin-top: 2px; }
 

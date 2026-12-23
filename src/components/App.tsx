@@ -56,7 +56,7 @@ export function App() {
         <div className="plan-title">
           <h2>Your home budget</h2>
           <div className="plan-context">
-            <span>{activePlanLabel(inputs)} · Usual {fmtCurrency(inputs.living_expenses_monthly)}/mo living{childCount > 0 && ' · ' + childCount + (childCount === 1 ? ' child' : ' children')}</span>
+            <span>{activePlanLabel(inputs)} · Baseline living costs {fmtCurrency(inputs.living_expenses_monthly)}/mo{childCount > 0 && ' · ' + childCount + (childCount === 1 ? ' child' : ' children')}</span>
             {example && <button className="text-button review-link" onClick={settings}>Review sample budget</button>}
           </div>
         </div>

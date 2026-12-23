@@ -128,7 +128,7 @@ function PriceMap({ inputs, cushion }: Omit<Props, 'result'>) {
       <div className="pd-pick" aria-live="polite" aria-atomic="true">
         <div>
           <strong>{fmtCurrency(picked.income)} household income · {fmtCurrency(picked.price)} home</strong>
-          <p>{fmtCurrency(picked.price * inputs.down_payment_pct)} down</p>
+          <p>Down payment ({fmtRate(inputs.down_payment_pct)}) <strong>{fmtCurrency(picked.price * inputs.down_payment_pct)}</strong></p>
         </div>
         <div>
           <strong>{fmtGap(picked.left)}/mo {picked.left < -0.005 ? 'short' : 'left'}</strong>
@@ -194,8 +194,8 @@ function Breakdown({ inputs, result, cushion }: Props) {
   return (
     <>
       <p className="pd-note">
-        Cash flow at {fmtCurrency(inputs.home_price)}. {result.payChanged && 'New pay keeps your usual spending and savings. '}
-        {result.changesCount > 0 && 'Your plan includes your spending and savings changes. '}
+        Cash flow at {fmtCurrency(inputs.home_price)}. {result.payChanged && '“Income only” uses your what-if income with baseline spending and savings. '}
+        {result.changesCount > 0 && '“What-if” includes all your changes. '}
         The {fmtCurrency(cushion)} cushion is part of the money left.
       </p>
       <div className="pd-breakdown">
@@ -222,7 +222,7 @@ function Breakdown({ inputs, result, cushion }: Props) {
           </dl>
           <h3>About these estimates</h3>
           <p className="pd-note">
-            Each extra $100,000 of home adds {fmtCurrency(result.usual.costPer100K)}/mo in housing costs and {fmtCurrency(inputs.down_payment_pct * 100_000)} down.
+            Each extra $100,000 of home adds {fmtCurrency(result.usual.costPer100K)}/mo in housing costs and {fmtCurrency(inputs.down_payment_pct * 100_000)} to the down payment.
             Upfront costs don’t limit the price shown. Mortgage insurance is excluded.
           </p>
           <p className="pd-note">

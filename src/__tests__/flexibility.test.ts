@@ -216,7 +216,7 @@ describe('custom monthly adjustments', () => {
     expect(adjusted.changesCount).toBe(2);
     expect(adjusted.savingChange).toBe(-100);
     expect(adjusted.available).toBe(0);
-    expect(adjusted.comparisons.map(c => c.short)).toEqual(['Usual', 'Your plan']);
+    expect(adjusted.comparisons.map(c => c.short)).toEqual(['Baseline', 'What-if']);
     expect(adjusted.dials).toHaveLength(2);
   });
 
