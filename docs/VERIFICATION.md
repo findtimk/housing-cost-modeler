@@ -1,3 +1,19 @@
+# Monthly budget and adjustable expenses
+
+## Current release
+
+- Run `npm test`, `npm run lint`, `npm run build` and `git diff --check`. The automated suite includes 413 tests across 17 files, with 250 seeded comparisons of price and income boundaries.
+- The Chromium production preview was exercised between 320 and 1440 pixels wide. Checks include the sample budget, two different salaries, the $500,000 and $0 split, the two zero salaries, one-at-a-time pay examples, changing plans, choosing items, editing childcare, groceries and retirement, reload, removal, undo and reset.
+- To reproduce the screenshot, use a fresh example, Today, a $2,000,000 home, $228,000 and $225,000 annual pay, 25% down, 6.8% for 30 years and a $500 cushion. The expected balance is $5,669/mo, or $5,169 above the cushion. The model allows either salary to drop about $89,000 while the other stays fixed. The estimated limit is $2,741,000 with $685,250 down. Select Match usual pay to see $5,486 left at the selected home. Switch to Future family to see $886 left with the same pay.
+
+## Roll back this release
+
+Stop the preview and use a clean working tree. The previous two-slider version is tagged `rollback/before-monthly-budget` at `cedfcc7`. Switch back with `git switch --detach rollback/before-monthly-budget`. To restore the updated version, run `git switch feature/lifestyle-flexibility`. After either switch, run `npm run build` and `npm run preview -- --host 127.0.0.1 --port 5186 --strictPort`, then refresh the same browser tab.
+
+The previous release reads its v3 save. This version reads v4 first, then imports earlier data if needed. Changes in one version leave the other version’s storage untouched. Keep the browser, host and port the same. The notes below describe older releases.
+
+---
+
 # Two independent what-if salaries
 
 December 20, 2026. The single-slider build is tagged `rollback/before-independent-pay` at `f2e384d`. Use that tag in the rollback commands below to recover the single-slider version. The older `rollback/pre-lifestyle-flexibility` tag restores the original multi-view app. The two-slider app uses a separate v3 save so the older versions retain their own values.

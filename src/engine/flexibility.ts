@@ -1,54 +1,66 @@
 import { getActiveExpenseScenario } from './expenseBuilder.ts';
+import { CHILD_COST_LABELS } from './familyCosts.ts';
 import { computeBudget } from './planningEngine.ts';
 import { SS_WAGE_BASE } from './taxConstants2026.ts';
 import type { ScenarioInputs } from './types.ts';
 
 export type Earner = 1 | 2;
-export type FlexKey = 'travel' | 'dining' | 'shopping' | 'retirement' | 'savings' | 'living';
-/** A missing minimum keeps the full usual amount, even when that amount changes. */
-export type Floors = Partial<Record<FlexKey, number>>;
+export const QUICK_KEYS = ['travel', 'dining', 'shopping', 'living', 'retirement', 'savings'] as const;
+export type FlexKey = typeof QUICK_KEYS[number] | `expense:${string}` | `child:${string}`;
+export type Adjustments = Partial<Record<FlexKey, number>>;
 export interface FlexPlan {
-  /** Independent annual wages for the two earners in the what-if budget. */
   pay: Record<Earner, number>;
-  floors: Floors;
+  changes: Adjustments;
+  visible?: FlexKey[];
 }
 export interface FlexDial {
   key: FlexKey;
   label: string;
+  group: string;
+  isSaving: boolean;
   usual: number;
-  minimum: number;
-  /** Monthly cash gained, after any change to income tax. */
+  amount: number;
+  /** Monthly cash gained (or spent), after any change to income tax. */
   freed: number;
 }
 
-const VARIABLE_ITEMS = [
-  ['travel', 'Travel', 'travel_vacation'],
-  ['dining', 'Dining out', 'restaurants_bars'],
-  ['shopping', 'Shopping', 'shopping'],
-] as const;
-
-function dial(floors: Floors, key: FlexKey, label: string, usual: number): FlexDial {
-  const floor = floors[key];
-  const minimum = floor === undefined || !Number.isFinite(floor)
-    ? usual
-    : Math.min(usual, Math.max(0, floor));
-  return { key, label, usual, minimum, freed: usual - minimum };
+function dial(changes: Adjustments, key: FlexKey, label: string, usual: number, group: string, isSaving = false): FlexDial {
+  const proposed = changes[key];
+  const amount = proposed === undefined || !Number.isFinite(proposed) ? usual : Math.max(0, proposed);
+  return { key, label, group, usual, amount, isSaving, freed: usual - amount };
 }
 
-export function livingDials(inputs: ScenarioInputs, floors: Floors): FlexDial[] {
+// Preserve the original shortcut keys for older saves. Other items need both
+// owner and item IDs because children can have identical cost categories.
+export function livingDials(inputs: ScenarioInputs, changes: Adjustments): FlexDial[] {
   const builder = inputs.expense_builder;
   const scenario = builder?.mode === 'categories' ? getActiveExpenseScenario(builder) : undefined;
-  if (!scenario) return [dial(floors, 'living', 'Living costs', inputs.living_expenses_monthly)];
+  if (!scenario) return [dial(changes, 'living', 'Living costs', inputs.living_expenses_monthly, 'Household')];
+  const rows: FlexDial[] = [];
   if (scenario.shared_monthly !== undefined) {
-    return [dial(floors, 'living', 'Shared living costs', scenario.shared_monthly)];
+    rows.push(dial(changes, 'living', 'Shared living costs', scenario.shared_monthly, 'Household'));
+  } else {
+    for (const bucket of scenario.buckets) {
+      for (const item of bucket.items) {
+        if (!item.enabled) continue;
+        const key: FlexKey = item.id === 'travel_vacation' ? 'travel'
+          : item.id === 'restaurants_bars' ? 'dining' : item.id === 'shopping' ? 'shopping'
+          : `expense:${JSON.stringify([bucket.id, item.id])}`;
+        const label = key === 'travel' ? 'Travel' : key === 'dining' ? 'Dining out' : item.label;
+        rows.push(dial(changes, key, label || 'Other expense', item.amount_monthly, bucket.label));
+      }
+    }
   }
-
-  // Never include child expenses, even for a legacy snapshot with a child bucket.
-  const items = scenario.buckets.filter(b => b.id !== 'child_family').flatMap(b => b.items);
-  return VARIABLE_ITEMS.flatMap(([key, label, id]) => {
-    const item = items.find(row => row.id === id && row.enabled);
-    return item ? [dial(floors, key, label, item.amount_monthly)] : [];
-  });
+  for (const child of scenario.children ?? []) {
+    if (!child.included) continue;
+    for (const item of child.items) {
+      if (!item.enabled || (item.id === 'daycare' && child.care === 'no_regular_care')) continue;
+      const name = Object.hasOwn(CHILD_COST_LABELS, item.id) ? CHILD_COST_LABELS[item.id] : item.label;
+      rows.push(dial(changes, `child:${JSON.stringify([child.id, item.id])}`,
+        child.label + ' · ' + (name || 'Other expense'), item.amount_monthly, 'Children & care', item.id === 'education_savings'));
+    }
+  }
+  return rows;
 }
 
 function replaceSalary(inputs: ScenarioInputs, earner: Earner, salary: number): ScenarioInputs {
@@ -84,7 +96,7 @@ function requiredSalary(inputs: ScenarioInputs, earner: Earner, cushion: number)
 }
 
 export function computeFlexibility(inputs: ScenarioInputs, cushion: number, plan: FlexPlan) {
-  const { pay, floors } = plan;
+  const { pay, changes } = plan;
   const usual = computeBudget(inputs, cushion);
   const jobInputs = {
     ...inputs,
@@ -92,18 +104,18 @@ export function computeFlexibility(inputs: ScenarioInputs, cushion: number, plan
     earner2_wages_annual: Math.max(0, pay[2]),
   };
   const job = computeBudget(jobInputs, cushion);
-  const living = livingDials(inputs, floors);
-  const livingCut = living.reduce((sum, item) => sum + item.freed, 0);
-  const retirement = dial(floors, 'retirement', 'Pre-tax retirement', inputs.pre_tax_retirement_monthly);
-  const savings = dial(floors, 'savings', 'After-tax savings', inputs.after_tax_retirement_monthly);
+  const living = livingDials(inputs, changes);
+  const livingChange = living.reduce((sum, item) => sum + item.freed, 0);
+  const retirement = dial(changes, 'retirement', 'Pre-tax retirement', inputs.pre_tax_retirement_monthly, 'Savings', true);
+  const savings = dial(changes, 'savings', 'After-tax savings', inputs.after_tax_retirement_monthly, 'Savings', true);
 
   const adjusted = computeBudget({
     ...jobInputs,
     // Detach the hypothetical total from the user's unchanged category editor.
-    expense_builder: livingCut > 0 ? undefined : inputs.expense_builder,
-    living_expenses_monthly: Math.max(0, inputs.living_expenses_monthly - livingCut),
-    pre_tax_retirement_monthly: retirement.minimum,
-    after_tax_retirement_monthly: savings.minimum,
+    expense_builder: livingChange !== 0 ? undefined : inputs.expense_builder,
+    living_expenses_monthly: Math.max(0, inputs.living_expenses_monthly - livingChange),
+    pre_tax_retirement_monthly: retirement.amount,
+    after_tax_retirement_monthly: savings.amount,
   }, cushion);
   retirement.freed = adjusted.spendable - job.spendable;
   // A rounded-up threshold must never imply an existing pay amount that fits is too low.
@@ -120,12 +132,25 @@ export function computeFlexibility(inputs: ScenarioInputs, cushion: number, plan
     return { 1: salaryBound(scenario, 1), 2: salaryBound(scenario, 2) };
   }
   const jobSalaryNeeded = thresholds(job);
-  const adjustedSalaryNeeded = livingCut || savings.freed || retirement.minimum !== retirement.usual
+  const adjustedSalaryNeeded = livingChange || savings.freed || retirement.amount !== retirement.usual
     ? thresholds(adjusted)
     : { ...jobSalaryNeeded };
 
+  const choices = [...living, retirement, savings];
+  const byKey = new Map(choices.map(row => [row.key, row]));
+  const changed = choices.filter(row => row.amount !== row.usual);
+  const savingChange = changed.filter(row => row.isSaving).reduce((sum, row) => sum + row.amount - row.usual, 0);
+  // Every active change must be visible, even after migrating an older budget.
+  const visible = new Set([...(plan.visible ?? QUICK_KEYS), ...changed.map(row => row.key)]);
+  const dials = [...visible].flatMap(key => byKey.get(key) ?? []);
+  const payChanged = pay[1] !== inputs.earner1_wages_annual || pay[2] !== inputs.earner2_wages_annual;
+  const comparisons = [
+    { title: 'Usual budget', short: 'Usual', budget: usual },
+    ...(payChanged ? [{ title: 'Income change only', short: 'New pay', budget: job }] : []),
+    ...(changed.length ? [{ title: payChanged ? 'New pay & budget' : 'Budget changes', short: 'Your plan', budget: adjusted }] : []),
+  ];
   return {
-    usual, job, adjusted, dials: [...living, retirement, savings],
+    usual, job, adjusted, choices, dials, comparisons, payChanged, savingChange, changesCount: changed.length,
     needed: Math.max(0, -job.monthlyGap),
     available: adjusted.result.surplus_monthly - job.result.surplus_monthly,
     margin: adjusted.monthlyGap,

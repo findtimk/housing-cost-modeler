@@ -95,10 +95,10 @@ function PriceMap({ inputs, plan, cushion }: Omit<Props, 'result'>) {
         <span>Earner {partner} stays at {fmtCurrency(other)}/year</span>
       </div>
       <p className="pd-note">
-        Each cell shows dollars left per month after all chosen cuts. Rows show annual pay and columns show home prices.
+        Each cell shows dollars left per month with your planned spending. Rows show annual pay and columns show home prices.
         <span className="sr-only">Use the arrow keys to compare cells.</span>
       </p>
-      <table className="pd-map" aria-label={`Monthly dollars left after all chosen cuts by earner ${earner} pay and home price`}>
+      <table className="pd-map" aria-label={`Monthly dollars left with your planned spending by earner ${earner} pay and home price`}>
         <thead>
           <tr>
             <th scope="col">Pay</th>
@@ -164,10 +164,10 @@ const taxLines: LedgerLine[] = [
 ];
 
 function Ledger({ name, lines, result }: { name: string; lines: LedgerLine[]; result: FlexResult }) {
-  const scenarios = [result.usual, result.job, result.adjusted];
+  const scenarios = result.comparisons.map(row => row.budget);
   return (
     <table className="pd-ledger" aria-label={name}>
-      <thead><tr>{[name, 'Usual', 'What-if', 'Adjusted'].map(text => <th key={text} scope="col">{text}</th>)}</tr></thead>
+      <thead><tr>{[name, ...result.comparisons.map(row => row.short)].map(text => <th key={text} scope="col">{text}</th>)}</tr></thead>
       <tbody>
         {lines.map(([label, value, style]) => <tr key={label} data-line={style}>
           <th scope="row">{label}</th>
@@ -201,7 +201,8 @@ function Breakdown({ inputs, result, cushion }: Omit<Props, 'plan'>) {
   return (
     <>
       <p className="pd-note">
-        What-if pay keeps your usual spending and savings. Adjusted includes all chosen cuts.
+        Cash flow at {fmtCurrency(inputs.home_price)}. {result.payChanged && 'New pay keeps your usual spending and savings. '}
+        {result.changesCount > 0 && 'Your plan includes your spending and savings changes. '}
         The {fmtCurrency(cushion)} cushion is part of the money left.
       </p>
       <div className="pd-breakdown">

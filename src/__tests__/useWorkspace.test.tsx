@@ -110,7 +110,7 @@ describe('workspace persistence', () => {
     const editor = mount();
     expect(writes).not.toHaveBeenCalled();
     expect(editor().workspace).toMatchObject({ pay: { 1: 102_000, 2: 0 }, cushion: 780, example: false });
-    act(() => editor().edit({ floorsByScenario: { manual: { living: 4_320 } }, pay: { 1: 0, 2: 140_000 } }));
+    act(() => editor().edit({ changesByScenario: { manual: { living: 4_320 } }, pay: { 1: 0, 2: 140_000 } }));
     const custom = editor().workspace;
     act(() => editor().edit(createWorkspace()));
     expect(loadWorkspace(storage)).toEqual(createWorkspace());

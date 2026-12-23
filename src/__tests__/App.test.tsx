@@ -119,12 +119,63 @@ function balances() {
     row.querySelector('td')!.firstChild!.textContent);
 }
 
-function setMinimums() {
-  enter('Travel minimum', '750');
-  enter('Dining out minimum', '600');
+function setChanges() {
+  enter('Travel monthly plan', '750');
+  enter('Dining out monthly plan', '600');
 }
 
 describe('affordability workspace', () => {
+  it('separates the selected home from the price limit and explains one pay cut at a time', () => {
+    mount();
+    click('Today');
+    enter('Home price', '2000000');
+    enter(first, '228000');
+    expect(text('.hero')).toContain('At $2,000,000 · Today');
+    expect(text('.hero')).toContain('$5,669 left / month');
+    expect(text('.hero')).toContain('$5,169 above your $500 cushion');
+    expect(text('.income-room')).toContain('$89,000 less per year');
+    expect(text('.income-path')).toContain('$453,000 to about $364,000/yr');
+    expect(text('.income-room details')).toContain('If Earner 2 earns $225,000/yr, Earner 1 needs about $139,000/yr');
+    expect(text('.income-room details')).toContain('If Earner 1 earns $228,000/yr, Earner 2 needs about $136,000/yr');
+    expect(balances()).toEqual(['+$5,486', '+$5,669']);
+    expect(text('.comparison')).toContain('$2,715,000');
+    expect(text('[data-testid="budget-ceiling"]')).toBe('$2,741,000');
+    expect(text('[data-testid="down"]')).toBe('$500,000');
+    click('Match usual pay');
+    expect(balances()).toEqual([]);
+    click('Future family');
+    expect(text('.hero')).toContain('$886 left / month');
+  });
+
+  it('lets the user choose, change and remove childcare without editing their baseline', () => {
+    mountFamily();
+    const care = 'Child 1 · Regular childcare';
+    click('Choose items');
+    act(() => field(care).click());
+    click('Cancel');
+    expect(text('.lifestyle')).not.toContain(care);
+    click('Choose items');
+    act(() => field(care).click());
+    act(() => field('Groceries').click());
+    click('Apply choices');
+    expect(field(care + ' monthly plan').value).toBe('3,500');
+    enter(care + ' monthly plan', '4100');
+    expect(balances()).toEqual(['+$2,577', '−$468', '−$1,068']);
+    click('Today');
+    expect(text('.lifestyle')).not.toContain(care);
+    click('Future family');
+    reload();
+    expect(field(care + ' monthly plan').value).toBe('4,100');
+    click('Remove ' + care + ' adjustment');
+    expect(balances()).toEqual(['+$2,577', '−$468']);
+    expect(text('.lifestyle')).toContain('Groceries');
+    click('Undo last change');
+    expect(field(care + ' monthly plan').value).toBe('4,100');
+    click('Reset changes');
+    expect(field(care + ' monthly plan').value).toBe('3,500');
+    expect(balances()).toEqual(['+$2,577', '−$468']);
+  });
+
   it('keeps an imported custom budget selectable after switching to a standard plan', () => {
     const inputs = createDefaultInputs();
     const builder = inputs.expense_builder!;
@@ -141,14 +192,14 @@ describe('affordability workspace', () => {
       });
     }
     expect(plans.value).toBe('custom');
-    enter('Travel minimum', '100');
+    enter('Travel monthly plan', '100');
     choose('current');
     expect(plans.value).toBe('current');
-    expect(field('Travel minimum').value).not.toBe('100');
+    expect(field('Travel monthly plan').value).not.toBe('100');
     choose('custom');
-    expect(field('Travel minimum').value).toBe('100');
+    expect(field('Travel monthly plan').value).toBe('100');
     reload();
-    expect(text('[aria-label="Lifestyle minimums"]')).toContain('Saved plan');
+    expect(text('[aria-label="Spending and savings"]')).toContain('Saved plan');
   });
 
   it('shows how the $250k + $200k household reaches its cushion at $200k + $200k', () => {
@@ -157,18 +208,18 @@ describe('affordability workspace', () => {
     expect(text('[data-testid="down"]')).toBe('$412,500');
     expect(text('[aria-label="Home and income"]')).toContain('$11,505/mo');
     expect(text('[aria-label="Home and income"]')).toContain('−$3,045/mo');
-    expect(balances()).toEqual(['+$2,577', '−$468', '−$468']);
-    expect(button('Keep all').disabled).toBe(true);
+    expect(balances()).toEqual(['+$2,577', '−$468']);
+    expect(button('Reset changes').disabled).toBe(true);
     expect(text('[data-testid="budget-ceiling"]')).toBe('$1,511,000');
-    setMinimums();
+    setChanges();
     expect(balances()).toEqual(['+$2,577', '−$468', '+$532']);
     expect(text('[data-testid="budget-ceiling"]')).toBe('$1,654,000');
-    expect(text('[aria-live="polite"]')).toContain('$968 of $1,000/mo needed');
-    expect(text('[aria-live="polite"]')).toContain('$32/mo more');
-    expect(text('.salary-insight tbody tr:first-child')).toContain('Earner 1$216,000$200,000');
+    expect(text('.impact-note')).toContain('$1,000/mo more');
+    expect(text('.hero')).toContain('$32 above');
+    expect(text('.income-room details')).toContain('Earner 1 needs about $200,000/yr');
     enter('Monthly cushion', '750');
     expect(balances()[2]).toBe('+$532');
-    expect(text('[aria-live="polite"]')).toContain('$218/mo short');
+    expect(text('.hero')).toContain('$218 below');
   });
 
   it.each([true, false])('keeps $500k + $0 independent in either entry order and across reload (zero first: %s)', zeroFirst => {
@@ -187,7 +238,7 @@ describe('affordability workspace', () => {
     expect(field('Adjust ' + first).value).toBe('500000');
     expect(field('Adjust ' + second).value).toBe('0');
     expect(balances()[0]).toBe(baseline);
-    expect(text('.basis')).toContain('Usual pay sets this limit');
+    expect(text('.basis')).toContain('$500,000/yr');
     const saved = loadWorkspace(window.localStorage);
     expect(saved.inputs).toMatchObject({ earner1_wages_annual: 250000, earner2_wages_annual: 200000 });
     expect(saved.pay).toEqual({ 1: 500000, 2: 0 });
@@ -197,7 +248,8 @@ describe('affordability workspace', () => {
     expect(household()).toBe('$500,000');
     expect(balances()[0]).toBe(baseline);
     click('Match usual pay');
-    expect(balances()[1]).toBe(baseline);
+    expect(balances()).toEqual([]);
+    expect(text('.hero')).toContain('$2,577 left');
     expect(button('Match usual pay').disabled).toBe(true);
     expect(household()).toBe('$450,000');
     click('Undo last change');
@@ -227,7 +279,7 @@ describe('affordability workspace', () => {
 
   it('calculates pay thresholds, take-home and adjusted costs from the exact two-earner split', () => {
     mountFamily();
-    setMinimums();
+    setChanges();
     enter(first, '$190,000');
     expect(balances()).toEqual(['+$2,577', '−$1,077', '−$77']);
     expect(household()).toBe('$390,000');
@@ -237,49 +289,49 @@ describe('affordability workspace', () => {
     expect(household()).toBe('$340,000');
     enter(first, '250000');
     expect(balances()).toEqual(['+$2,577', '−$266', '+$734']);
-    expect(text('.salary-insight tbody tr:last-child')).toContain('Earner 2$164,000$146,000');
+    expect(text('.income-room details')).toContain('Earner 2 needs about $146,000/yr');
     reload();
     expect(balances()).toEqual(['+$2,577', '−$266', '+$734']);
     expect(household()).toBe('$400,000');
     enter(second, '0');
     expect(household()).toBe('$250,000');
     enter(first, '500000');
-    expect(text('[aria-live="polite"]')).toContain('No cuts needed');
-    expect(text('[data-testid="budget-ceiling"]')).toBe('$1,947,000');
+    expect(text('.impact-note')).toContain('meet your target without cuts');
+    expect(text('[data-testid="budget-ceiling"]')).toBe('$2,655,000');
   });
 
-  it('shows after-tax cash released, annual savings sacrificed and reversible Keep all', () => {
+  it('shows after-tax cash released, annual savings sacrificed and reversible Reset changes', () => {
     mountFamily();
-    setMinimums();
-    enter('Pre-tax retirement minimum', '$2,500');
-    expect(text('[aria-label="Lifestyle minimums"]')).toContain('+$380');
+    setChanges();
+    enter('Pre-tax retirement monthly plan', '$2,500');
+    expect(text('[aria-label="Spending and savings"]')).toContain('+$380');
     expect(balances()[2]).toBe('+$912');
-    enter('After-tax savings minimum', '800');
-    enter('Shopping minimum', '250');
-    expect(text('[aria-label="Lifestyle minimums"]')).toContain('$8,400 less saved per year');
+    enter('After-tax savings monthly plan', '800');
+    enter('Shopping monthly plan', '250');
+    expect(text('[aria-label="Spending and savings"]')).toContain('$8,400 less saved per year');
     expect(balances()[2]).toBe('+$1,237');
-    click('Keep all');
-    expect(balances()[2]).toBe('−$468');
-    expect(field('Travel minimum').value).toBe('1,500');
-    expect(button('Keep all').disabled).toBe(true);
+    click('Reset changes');
+    expect(balances().at(-1)).toBe('−$468');
+    expect(field('Travel monthly plan').value).toBe('1,500');
+    expect(button('Reset changes').disabled).toBe(true);
     click('Undo last change');
     expect(balances()[2]).toBe('+$1,237');
-    expect(field('Pre-tax retirement minimum').value).toBe('2,500');
+    expect(field('Pre-tax retirement monthly plan').value).toBe('2,500');
     click('Redo change');
     reload();
-    expect(balances()[2]).toBe('−$468');
-    expect(button('Keep all').disabled).toBe(true);
+    expect(balances().at(-1)).toBe('−$468');
+    expect(button('Reset changes').disabled).toBe(true);
   });
 
   it('recomputes the down payment and both shortfalls while keeping the price limit stable', () => {
     mountFamily();
-    setMinimums();
+    setChanges();
     enter('Home price', '$1,950,000');
     expect(text('[data-testid="down"]')).toBe('$487,500');
     expect(text('[data-testid="budget-ceiling"]')).toBe('$1,654,000');
     expect(balances()).toEqual(['+$485', '−$2,560', '−$1,560']);
-    expect(text('[aria-live="polite"]')).toContain('$15/mo short');
-    expect(text('[aria-live="polite"]')).toContain('$2,060/mo short');
+    expect(text('.comparison')).toContain('$15 below');
+    expect(text('.hero')).toContain('$2,060 below');
     click('Increase home price by $50,000');
     expect(text('[data-testid="down"]')).toBe('$500,000');
     click('Decrease home price by $50,000');
@@ -294,49 +346,53 @@ describe('affordability workspace', () => {
     click('Save settings');
     expect(field(first).value).toBe('200,000');
     enter(first, '250000');
-    setMinimums();
+    setChanges();
     enter('Home price', '1950000');
     expect(balances()).toEqual(['+$3,341', '+$485', '+$1,485']);
-    expect(text('[aria-live="polite"]')).toContain('$15 of $1,000/mo needed');
+    expect(text('.comparison')).toContain('$15 below');
     enter('Home price', '2050000');
     expect(balances()).toEqual(['+$2,644', '−$212', '+$788']);
-    expect(text('[aria-live="polite"]')).toContain('$712 of $1,000/mo needed');
+    expect(text('.comparison')).toContain('$712 below');
     expect(text('[data-testid="budget-ceiling"]')).toBe('$2,091,000');
     expect(text('[data-testid="down"]')).toBe('$512,500');
   });
 
-  it('accepts exact minimums, groups keystrokes and handles invalid or out-of-range edits', () => {
+  it('accepts exact monthly plans, groups keystrokes and handles invalid or out-of-range edits', () => {
     mountFamily();
-    const travel = field('Travel minimum');
+    const travel = field('Travel monthly plan');
     type(travel, '7');
     type(travel, '723.14');
     press(travel, 'Enter');
     expect(travel.value).toBe('723.14');
-    expect(field('Adjust travel minimum').value).toBe('723.14');
+    expect(field('Adjust travel').value).toBe('723.14');
     click('Undo last change');
     expect(travel.value).toBe('1,500');
     enter(first, 'bad');
     enter(first, '150000.99');
     enter(first, '');
     expect(field(first).value).toBe('200,000');
-    type(travel, '1600');
-    expect(travel.getAttribute('aria-invalid')).toBe('true');
-    expect(text('[role="alert"]')).toContain('1,500');
-    act(() => travel.blur());
-    expect(travel.value).toBe('1,500');
+    enter('Travel monthly plan', '1600');
+    expect(balances()[2]).toBe('−$568');
+    type(field(first), '20000001');
+    expect(field(first).getAttribute('aria-invalid')).toBe('true');
+    expect(text('[role="alert"]')).toContain('20,000,000');
+    act(() => field(first).blur());
+    expect(field(first).value).toBe('20,000,000');
+    expect(travel.value).toBe('1,600');
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('keeps keyboard slider edits inside the same bounds as numeric entries', () => {
     mountFamily();
-    const shopping = field('Adjust shopping minimum');
+    const shopping = field('Adjust shopping');
     press(shopping, 'Home');
-    expect(field('Shopping minimum').value).toBe('0');
+    expect(field('Shopping monthly plan').value).toBe('0');
     press(shopping, 'ArrowRight');
-    expect(field('Shopping minimum').value).toBe('25');
+    expect(field('Shopping monthly plan').value).toBe('25');
     press(shopping, 'End');
-    expect(field('Shopping minimum').value).toBe('375');
-    expect(button('Keep all').disabled).toBe(true);
+    expect(field('Shopping monthly plan').value).toBe('750');
+    click('Reset changes');
+    expect(button('Reset changes').disabled).toBe(true);
     click('Budget settings');
     enter('Earner 1', '20,000,000');
     click('Save settings');
@@ -344,46 +400,46 @@ describe('affordability workspace', () => {
     expect(field(first).value).toBe('20,000,000');
   });
 
-  it('keeps Today and Future family expenses and minimums separate across reloads', () => {
+  it('keeps Today and Future family expenses and monthly plans separate across reloads', () => {
     mountFamily();
-    setMinimums();
+    setChanges();
     click('Today');
-    expect(text('[aria-label="Lifestyle minimums"]')).toContain('$4,600/mo living');
-    expect(field('Travel minimum').value).toBe('1,050');
-    expect(button('Keep all').disabled).toBe(true);
-    enter('Travel minimum', '400');
-    enter('After-tax savings minimum', '900');
+    expect(text('.plan-context')).toContain('$4,600/mo living');
+    expect(field('Travel monthly plan').value).toBe('1,050');
+    expect(button('Reset changes').disabled).toBe(true);
+    enter('Travel monthly plan', '400');
+    enter('After-tax savings monthly plan', '900');
     click('Future family');
     reload();
     expect(button('Future family').getAttribute('aria-pressed')).toBe('true');
-    expect(field('Travel minimum').value).toBe('750');
-    expect(field('After-tax savings minimum').value).toBe('1,000');
+    expect(field('Travel monthly plan').value).toBe('750');
+    expect(field('After-tax savings monthly plan').value).toBe('1,000');
     expect(balances()[2]).toBe('+$532');
-    click('Keep all');
+    click('Reset changes');
     click('Today');
-    expect(field('Travel minimum').value).toBe('400');
-    expect(field('After-tax savings minimum').value).toBe('900');
+    expect(field('Travel monthly plan').value).toBe('400');
+    expect(field('After-tax savings monthly plan').value).toBe('900');
   });
 
   it('converts a manual estimate to family plans without applying its cuts to child costs', () => {
     window.localStorage.setItem('home-affordability-inputs', JSON.stringify({ living_expenses_monthly: 5200 }));
     mount();
-    enter('Living costs minimum', '4800');
-    click('Edit expenses');
+    enter('Living costs monthly plan', '4800');
+    click('Edit usual expenses');
     click('Create Today & Future family');
     click('Future family', host.querySelector('dialog')!);
     click('Children & care 0');
     click('Add a child');
     enter('Child 1: Regular childcare monthly amount', '1200');
     click('Save & use Future family');
-    expect(text('[aria-label="Lifestyle minimums"]')).toContain('$6,400/mo living');
-    expect(field('Shared living costs minimum').value).toBe('5,200');
-    expect(button('Keep all').disabled).toBe(true);
-    enter('Shared living costs minimum', '0');
-    expect(text('[aria-label="Lifestyle minimums"]')).toContain('+$5,200');
+    expect(text('.plan-context')).toContain('$6,400/mo living');
+    expect(field('Shared living costs monthly plan').value).toBe('5,200');
+    expect(button('Reset changes').disabled).toBe(true);
+    enter('Shared living costs monthly plan', '0');
+    expect(text('[aria-label="Spending and savings"]')).toContain('+$5,200');
     click('Undo last change');
     click('Undo last change');
-    expect(field('Living costs minimum').value).toBe('4,800');
+    expect(field('Living costs monthly plan').value).toBe('4,800');
   });
 
   it('discards settings drafts and saves the mortgage and wages as one undoable change', () => {
@@ -416,20 +472,20 @@ describe('affordability workspace', () => {
 
   it('previews expenses without altering the budget and saves shared and child changes together', () => {
     mountFamily();
-    setMinimums();
-    click('Edit expenses');
+    setChanges();
+    click('Edit usual expenses');
     enter('Food: Restaurants & Bars monthly amount', '950');
     expect(text('[data-testid="family-editor-total"]')).toBe('$10,050');
     expect(balances()[0]).toBe('+$2,577');
     click('Close family planner');
-    click('Edit expenses');
+    click('Edit usual expenses');
     expect(text('[data-testid="family-editor-total"]')).toBe('$9,950');
     enter('Food: Restaurants & Bars monthly amount', '950');
     click('Children & care 1');
     enter('Child 1: Regular childcare monthly amount', '3750');
     expect(text('[data-testid="family-editor-total"]')).toBe('$10,300');
     click('Save expenses');
-    // At the dining minimum the extra $100 can be cut. The extra $250 for care stays.
+    // The dining adjustment absorbs the extra $100. The extra $250 for care stays.
     expect(balances()).toEqual(['+$2,227', '−$818', '+$282']);
     click('Undo last change');
     expect(balances()[2]).toBe('+$532');
@@ -440,28 +496,28 @@ describe('affordability workspace', () => {
 
   it('drops disabled categories from both spending and available cuts, and can undo that change', () => {
     mountFamily();
-    setMinimums();
-    click('Edit expenses');
+    setChanges();
+    click('Edit usual expenses');
     act(() => field('Include Food: Restaurants & Bars').click());
     click('Save expenses');
-    expect(host.querySelector('[aria-label="Dining out minimum"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Dining out monthly plan"]')).toBeNull();
     expect(balances()).toEqual(['+$3,427', '+$382', '+$1,132']);
-    expect(text('[aria-live="polite"]')).toContain('$118 of $750/mo needed');
+    expect(text('.comparison')).toContain('$118 below');
     click('Undo last change');
-    expect(field('Dining out minimum').value).toBe('600');
+    expect(field('Dining out monthly plan').value).toBe('600');
     expect(balances()[2]).toBe('+$532');
     click('Redo change');
-    click('Edit expenses');
+    click('Edit usual expenses');
     act(() => field('Include Food: Restaurants & Bars').click());
     click('Save expenses');
     // Re-enabling a category starts protected, without reviving a hidden cut.
-    expect(field('Dining out minimum').value).toBe('850');
+    expect(field('Dining out monthly plan').value).toBe('850');
     expect(balances()[2]).toBe('+$282');
   });
 
   it('closes a canceled dialog without saving, and lets the user undo an example reset', () => {
     mountFamily();
-    setMinimums();
+    setChanges();
     const legacy = window.localStorage.getItem('home-affordability-inputs');
     const trigger = button('Budget settings');
     act(() => { trigger.focus(); trigger.click(); });
@@ -472,7 +528,7 @@ describe('affordability workspace', () => {
     click('Budget settings');
     click('Reset to examples');
     click('Use examples');
-    expect(host.textContent).toContain('Example inputs');
+    expect(host.textContent).toContain('Review sample budget');
     expect(field(first).value).toBe('175,000');
     click('Undo last change');
     reload();
@@ -482,9 +538,9 @@ describe('affordability workspace', () => {
 
   it('does not persist a price-map preview or an unsaved editor draft over the real inputs', async () => {
     mountFamily();
-    setMinimums();
+    setChanges();
     const saved = loadWorkspace(window.localStorage);
-    const disclosure = host.querySelector('details')!;
+    const disclosure = host.querySelector<HTMLDetailsElement>('.pd details')!;
     await act(async () => {
       const toggled = new Promise(resolve => disclosure.addEventListener('toggle', resolve, { once: true }));
       disclosure.querySelector('summary')!.click();
@@ -494,12 +550,12 @@ describe('affordability workspace', () => {
     act(() => preview.click());
     expect(preview.getAttribute('aria-pressed')).toBe('true');
     expect(disclosure.textContent).toContain('$225,000 pay · $1,700,000 home');
-    click('Edit expenses');
+    click('Edit usual expenses');
     enter('Food: Groceries monthly amount', '900');
     expect(loadWorkspace(window.localStorage)).toEqual(saved);
     reload();
     expect(host.querySelector('dialog')).toBeNull();
-    expect(host.querySelector('details')!.open).toBe(false);
+    expect(host.querySelector<HTMLDetailsElement>('.pd details')!.open).toBe(false);
     expect(field('Home price').value).toBe('1,650,000');
     expect(field(first).value).toBe('200,000');
     expect(balances()[2]).toBe('+$532');

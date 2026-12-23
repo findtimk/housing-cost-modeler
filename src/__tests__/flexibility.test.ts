@@ -20,7 +20,7 @@ function example() {
   return syncLivingExpensesFromBuilder(inputs);
 }
 
-const plan: FlexPlan = { pay: { 1: 200_000, 2: 200_000 }, floors: { travel: 750, dining: 600 } };
+const plan: FlexPlan = { pay: { 1: 200_000, 2: 200_000 }, changes: { travel: 750, dining: 600 } };
 
 describe('a home at both incomes', () => {
   it('reproduces the job change without counting spending cuts, savings or cushion twice', () => {
@@ -43,7 +43,7 @@ describe('a home at both incomes', () => {
       living_expenses_monthly: 8950, pre_tax_retirement_monthly: 3000, after_tax_retirement_monthly: 1000,
     });
     expect(f.adjusted.cashFits).toBeNull();
-    expect(f.dials.map(d => [d.key, d.minimum, d.freed])).toEqual([
+    expect(f.dials.map(d => [d.key, d.amount, d.freed])).toEqual([
       ['travel', 750, 750], ['dining', 600, 250], ['shopping', 375, 0],
       ['retirement', 3000, 0], ['savings', 1000, 0],
     ]);
@@ -126,7 +126,7 @@ describe('a home at both incomes', () => {
 
 describe('protected spending and optional savings changes', () => {
   it('protects every dollar by default', () => {
-    const f = computeFlexibility(example(), 500, { ...plan, floors: {} });
+    const f = computeFlexibility(example(), 500, { ...plan, changes: {} });
     expect(f.available).toBe(0);
     expect(f.job).toEqual(f.adjusted);
     expect(f.needed).toBeGreaterThan(0);
@@ -134,8 +134,8 @@ describe('protected spending and optional savings changes', () => {
   });
 
   it('recomputes taxes on reduced retirement contributions, while after-tax savings release cash dollar for dollar', () => {
-    const floors = { ...plan.floors, retirement: 2500, savings: 800 };
-    const f = computeFlexibility(example(), 500, { ...plan, floors });
+    const changes = { ...plan.changes, retirement: 2500, savings: 800 };
+    const f = computeFlexibility(example(), 500, { ...plan, changes });
     expect(f.dials.find(d => d.key === 'retirement')?.freed).toBeCloseTo(380, 6);
     expect(f.dials.find(d => d.key === 'savings')?.freed).toBe(200);
     expect(f.available).toBeCloseTo(1580, 6);
@@ -144,18 +144,18 @@ describe('protected spending and optional savings changes', () => {
     expect(f.adjusted.result.tax.payroll_tax_annual).toBe(f.job.result.tax.payroll_tax_annual);
   });
 
-  it('clamps floors to the active budget and distinguishes explicit zero from missing or non-finite values', () => {
-    const floors = { travel: 1700, dining: 0, savings: Infinity, retirement: NaN, shopping: -1 };
-    const f = computeFlexibility(example(), 0, { ...plan, floors });
-    expect(f.dials.map(d => d.minimum)).toEqual([1500, 0, 0, 3000, 1000]);
-    expect(f.available).toBeCloseTo(850 + 375, 6);
+  it('allows higher expenses and distinguishes explicit zero from missing or non-finite values', () => {
+    const changes = { travel: 1700, dining: 0, savings: Infinity, retirement: NaN, shopping: -1 };
+    const f = computeFlexibility(example(), 0, { ...plan, changes });
+    expect(f.dials.map(d => d.amount)).toEqual([1700, 0, 0, 3000, 1000]);
+    expect(f.available).toBeCloseTo(850 + 375 - 200, 6);
   });
 
   it('uses only active, enabled shared items and leaves education savings protected', () => {
     const inputs = example();
     const active = getActiveExpenseScenario(inputs.expense_builder)!;
     active.buckets.flatMap(b => b.items).find(item => item.id === 'travel_vacation')!.enabled = false;
-    const f = computeFlexibility(syncLivingExpensesFromBuilder(inputs), 0, { ...plan, floors: { travel: 0, dining: 0, living: 0, savings: 0 } });
+    const f = computeFlexibility(syncLivingExpensesFromBuilder(inputs), 0, { ...plan, changes: { travel: 0, dining: 0, living: 0, savings: 0 } });
     expect(f.dials.some(d => d.key === 'travel')).toBe(false);
     expect(f.available).toBe(850 + 1000);
     expect(f.adjusted.result.living_expenses_monthly).toBe(9950 - 1500 - 850);
@@ -167,7 +167,7 @@ describe('protected spending and optional savings changes', () => {
   it('uses only the shared amount for a lump-sum snapshot, even if old buckets are still present', () => {
     const inputs = example();
     getActiveExpenseScenario(inputs.expense_builder)!.shared_monthly = 3500;
-    const f = computeFlexibility(syncLivingExpensesFromBuilder(inputs), 0, { ...plan, floors: { ...plan.floors, living: 0 } });
+    const f = computeFlexibility(syncLivingExpensesFromBuilder(inputs), 0, { ...plan, changes: { ...plan.changes, living: 0 } });
     expect(f.dials.map(d => d.key)).toEqual(['living', 'retirement', 'savings']);
     expect(f.available).toBe(3500);
     expect(f.adjusted.result.living_expenses_monthly).toBe(4600);
@@ -178,9 +178,55 @@ describe('protected spending and optional savings changes', () => {
     if (withBuilder) inputs.expense_builder!.mode = 'manual';
     else inputs.expense_builder = undefined;
     inputs.living_expenses_monthly = 7000;
-    const f = computeFlexibility(inputs, 0, { ...plan, floors: { ...plan.floors, living: 6500 } });
-    expect(f.dials[0]).toMatchObject({ key: 'living', usual: 7000, minimum: 6500, freed: 500 });
+    const f = computeFlexibility(inputs, 0, { ...plan, changes: { ...plan.changes, living: 6500 } });
+    expect(f.dials[0]).toMatchObject({ key: 'living', usual: 7000, amount: 6500, freed: 500 });
     expect(f.available).toBe(500);
+  });
+});
+
+describe('custom monthly adjustments', () => {
+  it('counts active childcare once per child, including an unpinned change, and skips inactive care', () => {
+    const inputs = example();
+    const children = getActiveExpenseScenario(inputs.expense_builder)!.children!;
+    children.push({ ...structuredClone(children[0]), id: 'sibling', label: 'Child 2' });
+    const read = (p: FlexPlan) => computeFlexibility(syncLivingExpensesFromBuilder(inputs), 500, p);
+    const care = read(plan).choices.filter(row => row.label.includes('Regular childcare'));
+    expect(care.map(row => row.usual)).toEqual([3500, 3500]);
+    expect(care[0].key).not.toBe(care[1].key);
+    const tested = { pay: plan.pay, visible: [care[1].key], changes: { [care[0].key]: 2000, [care[1].key]: 4100 } };
+    expect(read(tested).dials.map(row => row.freed)).toEqual([-600, 1500]);
+    expect(read(tested).available).toBeCloseTo(900);
+    children[0].care = 'no_regular_care';
+    expect(read(tested).available).toBeCloseTo(-600);
+    children[1].included = false;
+    expect(read(tested).dials).toEqual([]);
+    expect(read(tested).available).toBe(0);
+  });
+
+  it('retains offsetting adjustments and tracks education savings as part of living costs', () => {
+    const inputs = example();
+    const pay = { 1: 250000, 2: 200000 };
+    const f = computeFlexibility(inputs, 500, { pay, changes: {}, visible: [] });
+    expect(f.comparisons).toHaveLength(1);
+    expect(f.dials).toEqual([]);
+    const education = f.choices.find(row => row.label.includes('Education savings'))!;
+    const groceries = f.choices.find(row => row.label === 'Groceries')!;
+    const changes = { [education.key]: education.usual - 100, [groceries.key]: groceries.usual + 100 };
+    const adjusted = computeFlexibility(inputs, 500, { pay, changes, visible: [] });
+    expect(adjusted.changesCount).toBe(2);
+    expect(adjusted.savingChange).toBe(-100);
+    expect(adjusted.available).toBe(0);
+    expect(adjusted.comparisons.map(c => c.short)).toEqual(['Usual', 'Your plan']);
+    expect(adjusted.dials).toHaveLength(2);
+  });
+
+  it('recalculates the tax benefit of increasing retirement without changing gross pay', () => {
+    const f = computeFlexibility(example(), 500, { pay: plan.pay, changes: { retirement: 3500 } });
+    expect(f.savingChange).toBe(500);
+    expect(f.available).toBeCloseTo(-380);
+    expect(f.adjusted.result.tax.taxes_annual - f.job.result.tax.taxes_annual).toBeCloseTo(-1440);
+    expect(f.adjusted.result.tax.wages_annual).toBe(f.job.result.tax.wages_annual);
+    expect(f.adjusted.monthlyCeiling).toBeLessThan(f.job.monthlyCeiling);
   });
 });
 
@@ -205,7 +251,7 @@ describe('replacement salary and price boundaries', () => {
       };
       const result = computeFlexibility(inputs, cushion, {
         pay: { 1: draw(600) * 1000, 2: draw(600) * 1000 },
-        floors: { travel: draw(1500), dining: draw(850), retirement: draw(3000), savings: draw(1000) },
+        changes: { travel: draw(3000), dining: draw(1700), retirement: draw(6000), savings: draw(2000) },
       });
       const name = 'budget ' + i;
       const { usual, job, adjusted } = result;
@@ -233,7 +279,7 @@ describe('replacement salary and price boundaries', () => {
     const inputs = { ...example(), earner1_wages_annual: 221_325 };
     const target = computeBudget(inputs, 0).result.surplus_monthly;
     for (const salary of [200_000, 221_325]) {
-      const f = computeFlexibility(inputs, target, { pay: { 1: salary, 2: 200_000 }, floors: {} });
+      const f = computeFlexibility(inputs, target, { pay: { 1: salary, 2: 200_000 }, changes: {} });
       expect(f.usual.monthlyFits).toBe(true);
       expect(f.adjustedSalaryNeeded[1]).toBe(221_325);
     }
@@ -242,7 +288,7 @@ describe('replacement salary and price boundaries', () => {
   it.each([1, 2] as const)('checks both thresholds against adjacent $1,000 salaries for earner %i', earner => {
     const inputs = { ...example(), other_pre_tax_deductions_annual: 5000 };
     const key = earner === 1 ? 'earner1_wages_annual' : 'earner2_wages_annual';
-    const f = computeFlexibility(inputs, 750, { ...plan, floors: { ...plan.floors, retirement: 2500 } });
+    const f = computeFlexibility(inputs, 750, { ...plan, changes: { ...plan.changes, retirement: 2500 } });
     for (const [scenario, thresholds] of [[f.job, f.jobSalaryNeeded], [f.adjusted, f.adjustedSalaryNeeded]] as const) {
       const minimum = thresholds[earner];
       const fits = (salary: number) => computeBudget({ ...scenario.result.inputs, [key]: salary }, 750).monthlyFits;

@@ -1,29 +1,33 @@
 import { createDefaultInputs, DEFAULT_GRID_CONFIG, migrateInputs } from './defaults.ts';
 import { migrateIncomeRange, validateIncomeRange } from './incomeRange.ts';
 import { resolveInputReviewStatus } from './inputReview.ts';
-import { livingDials, type Earner, type Floors } from './flexibility.ts';
+import { QUICK_KEYS, livingDials, type FlexKey, type Earner, type Adjustments } from './flexibility.ts';
 import type { ScenarioInputs } from './types.ts';
 
 export type Workspace = {
-  version: 3;
+  version: 4;
   inputs: ScenarioInputs;
   cushion: number;
   pay: Record<Earner, number>;
-  floorsByScenario: Record<string, Floors>;
+  changesByScenario: Record<string, Adjustments>;
+  visibleByScenario: Record<string, FlexKey[]>;
   example: boolean;
 };
 
-const KEY = 'home-affordability-workspace-v3';
+const KEY = 'home-affordability-workspace-v4';
+const V3_KEY = 'home-affordability-workspace-v3';
 const PREVIOUS_KEY = 'home-affordability-workspace-v2';
-const FLOOR_KEYS: (keyof Floors)[] = ['travel', 'dining', 'shopping', 'retirement', 'savings', 'living'];
-
+function isKey(key: unknown): key is FlexKey {
+  return typeof key === 'string' && (QUICK_KEYS.some(k => k === key) ||
+    key.startsWith('expense:') || key.startsWith('child:'));
+}
 /** A manual total and a category plan can have the same name but different budgets. */
-export function floorScope(inputs: ScenarioInputs): string {
+export function planScope(inputs: ScenarioInputs): string {
   const builder = inputs.expense_builder;
   return builder?.mode === 'categories' ? `plan:${builder.active_scenario_id}` : 'manual';
 }
 
-function livingAmounts(inputs: ScenarioInputs, scope: string): Floors | undefined {
+function livingAmounts(inputs: ScenarioInputs, scope: string): Adjustments | undefined {
   const builder = inputs.expense_builder;
   if (builder?.mode !== 'categories') {
     return scope === 'manual' ? { living: inputs.living_expenses_monthly } : undefined;
@@ -31,7 +35,7 @@ function livingAmounts(inputs: ScenarioInputs, scope: string): Floors | undefine
   const plan = builder.scenarios.find(s => `plan:${s.id}` === scope);
   if (!plan) return;
   const scoped = { ...inputs, expense_builder: { ...builder, active_scenario_id: plan.id } };
-  const amounts: Floors = {};
+  const amounts: Adjustments = {};
   for (const dial of livingDials(scoped, {})) amounts[dial.key] = dial.usual;
   return amounts;
 }
@@ -44,24 +48,27 @@ export function applyWorkspaceInputs(workspace: Workspace, inputs: ScenarioInput
   if (signature(previous) === signature(inputs)) return workspace;
 
   // The expense editor can save multiple plans together. Savings apply to every plan.
-  const floorsByScenario = { ...workspace.floorsByScenario };
-  for (const [scope, floors] of Object.entries(floorsByScenario)) {
+  const changesByScenario = { ...workspace.changesByScenario };
+  for (const [scope, changes] of Object.entries(changesByScenario)) {
     const before = livingAmounts(previous, scope);
     const after = livingAmounts(inputs, scope);
-    function check(key: keyof Floors, oldAmount?: number, newAmount?: number) {
-      const minimum = floors[key];
-      if (oldAmount === newAmount || minimum === undefined || minimum < (newAmount ?? 0)) return;
-      // Removing a stale minimum keeps future increases fully protected.
-      if (floorsByScenario[scope] === floors) floorsByScenario[scope] = { ...floors };
-      delete floorsByScenario[scope][key];
+    function check(key: keyof Adjustments, oldAmount?: number, newAmount?: number) {
+      const value = changes[key];
+      if (oldAmount === newAmount || value === undefined) return;
+      // An edit to the usual amount must never turn a reduction into an increase or vice versa.
+      if (oldAmount !== undefined && newAmount !== undefined && (value - oldAmount) * (value - newAmount) > 0) return;
+      if (changesByScenario[scope] === changes) changesByScenario[scope] = { ...changes };
+      delete changesByScenario[scope][key];
     }
     if (before && after) {
-      for (const key of FLOOR_KEYS) check(key, before[key], after[key]);
+      for (const key of Object.keys(changes).filter(isKey)) {
+        if (key !== 'retirement' && key !== 'savings') check(key, before[key], after[key]);
+      }
     }
     check('retirement', previous.pre_tax_retirement_monthly, inputs.pre_tax_retirement_monthly);
     check('savings', previous.after_tax_retirement_monthly, inputs.after_tax_retirement_monthly);
   }
-  return { ...workspace, inputs, floorsByScenario, example: false };
+  return { ...workspace, inputs, changesByScenario, example: false };
 }
 
 export function createWorkspace(): Workspace {
@@ -76,11 +83,12 @@ export function createWorkspace(): Workspace {
     after_tax_retirement_monthly: 1_000,
   };
   return {
-    version: 3,
+    version: 4,
     inputs,
     cushion: 500,
     pay: { 1: 175_000, 2: 225_000 },
-    floorsByScenario: { [floorScope(inputs)]: { travel: 600, dining: 475 } },
+    changesByScenario: {},
+    visibleByScenario: {},
     example: true,
   };
 }
@@ -114,17 +122,35 @@ function readInputs(value: unknown): ScenarioInputs | null {
   return inputs;
 }
 
-function readFloors(value: unknown): Workspace['floorsByScenario'] {
-  const result: Workspace['floorsByScenario'] = {};
+function validScope(scope: string) {
+  return scope === 'manual' || scope.startsWith('plan:');
+}
+
+function readVisible(value: unknown): Workspace['visibleByScenario'] {
+  const result: Workspace['visibleByScenario'] = {};
+  if (record(value)) {
+    for (const [scope, keys] of Object.entries(value)) {
+      if (validScope(scope) && Array.isArray(keys)) result[scope] = [...new Set(keys.filter(isKey))];
+    }
+  }
+  return result;
+}
+
+function readAdjustments(value: unknown, legacy?: ScenarioInputs): Workspace['changesByScenario'] {
+  const result: Workspace['changesByScenario'] = {};
   if (!record(value)) return result;
   for (const [scope, entry] of Object.entries(value)) {
-    if (!record(entry) || (scope !== 'manual' && !scope.startsWith('plan:'))) continue;
-    const floors: Floors = {};
-    for (const key of FLOOR_KEYS) {
-      const minimum = entry[key];
-      if (amount(minimum)) floors[key] = minimum;
+    if (!record(entry) || !validScope(scope)) continue;
+    const changes: Adjustments = {};
+    const usual: Adjustments | undefined = legacy && { ...livingAmounts(legacy, scope),
+      retirement: legacy.pre_tax_retirement_monthly, savings: legacy.after_tax_retirement_monthly };
+    for (const [key, n] of Object.entries(entry)) {
+      if (!isKey(key) || !amount(n)) continue;
+      // Old minimums above the budget used to mean "keep the usual amount".
+      if (usual && n >= (usual[key] ?? 0)) continue;
+      changes[key] = n;
     }
-    result[scope] = floors;
+    result[scope] = changes;
   }
   return result;
 }
@@ -168,17 +194,18 @@ function legacyPay(inputs: ScenarioInputs, saved: unknown): Workspace['pay'] {
 
 /** Read-only on load. The legacy keys stay intact for rolling back to the old app. */
 export function loadWorkspace(storage: Pick<Storage, 'getItem'>): Workspace {
-  for (const [key, version] of [[KEY, 3], [PREVIOUS_KEY, 2]] as const) {
+  for (const [key, version] of [[KEY, 4], [V3_KEY, 3], [PREVIOUS_KEY, 2]] as const) {
     const saved = read(storage, key);
     if (!record(saved) || saved.version !== version) continue;
     const inputs = readInputs(saved.inputs);
     if (inputs) {
       return {
-        version: 3,
+        version: 4,
         inputs,
         cushion: amount(saved.cushion) ? saved.cushion : DEFAULT_GRID_CONFIG.surplus_threshold,
         pay: readPay(inputs, saved),
-        floorsByScenario: readFloors(saved.floorsByScenario),
+        changesByScenario: version === 4 ? readAdjustments(saved.changesByScenario) : readAdjustments(saved.floorsByScenario, inputs),
+        visibleByScenario: readVisible(saved.visibleByScenario),
         example: saved.example === true,
       };
     }
@@ -189,12 +216,13 @@ export function loadWorkspace(storage: Pick<Storage, 'getItem'>): Workspace {
   const grid = read(storage, 'home-affordability-grid-config');
   const status = resolveInputReviewStatus(read(storage, 'home-affordability-input-review'), inputs);
   return {
-    version: 3,
+    version: 4,
     inputs,
     cushion: record(grid) && amount(grid.surplus_threshold)
       ? grid.surplus_threshold : DEFAULT_GRID_CONFIG.surplus_threshold,
     pay: legacyPay(inputs, read(storage, 'home-affordability-income-range')),
-    floorsByScenario: {},
+    changesByScenario: {},
+    visibleByScenario: {},
     example: status === 'example',
   };
 }

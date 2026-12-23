@@ -2,14 +2,15 @@ import { useState, type CSSProperties } from 'react';
 import {
   ArrowUturnLeftIcon, BanknotesIcon, BriefcaseIcon, BuildingStorefrontIcon,
   CurrencyDollarIcon, GlobeAmericasIcon, HomeModernIcon, MinusIcon,
-  PencilSquareIcon, PlusIcon, ShoppingBagIcon, WalletIcon,
+  PencilSquareIcon, PlusIcon, ShoppingBagIcon, WalletIcon, XMarkIcon, UserGroupIcon,
 } from '@heroicons/react/24/outline';
-import { floorScope } from '../engine/workspace.ts';
+import { Dialog } from './shared/Dialog.tsx';
+import { planScope } from '../engine/workspace.ts';
 import type { WorkspaceEditor } from '../hooks/useWorkspace.ts';
-import type { Earner, FlexKey, FlexResult } from '../engine/flexibility.ts';
+import type { Earner, FlexKey, FlexResult, FlexDial } from '../engine/flexibility.ts';
 import { activePlanLabel } from '../engine/familyPlanning.ts';
 import { FormattedNumberInput as NumberField } from './shared/FormattedNumberInput.tsx';
-import { fmtCurrency, fmtRate, fmtSignedCurrency } from './shared/formatters.ts';
+import { fmtCurrency, fmtRate, fmtSignedCurrency, fmtGap } from './shared/formatters.ts';
 
 type Props = { editor: WorkspaceEditor; result: FlexResult; open: () => void };
 
@@ -96,7 +97,7 @@ export function HomeAndJob({ editor, result, open }: Props) {
       </div>
       <div className="line income-context">
         <span>Usual {fmtCurrency(result.usual.result.tax.wages_annual)}/yr</span>
-        <span>Take-home change {fmtSignedCurrency(result.job.spendable - result.usual.spendable)}/mo</span>
+        <span>Pay alone {fmtSignedCurrency(result.job.spendable - result.usual.spendable)}/mo after tax</span>
       </div>
     </div>
     <div className="line cushion-line">
@@ -106,47 +107,109 @@ export function HomeAndJob({ editor, result, open }: Props) {
   </section>;
 }
 
-const icons = {
+const icons: Partial<Record<FlexKey, typeof WalletIcon>> = {
   travel: GlobeAmericasIcon, dining: BuildingStorefrontIcon, shopping: ShoppingBagIcon,
-  retirement: BanknotesIcon, savings: WalletIcon, living: CurrencyDollarIcon,
+  retirement: BanknotesIcon, savings: WalletIcon,
 };
-export function Lifestyle({ editor, result, open }: Props) {
-  const { workspace: { inputs, floorsByScenario }, edit, finish } = editor;
-  const scope = floorScope(inputs);
-  const floors = floorsByScenario[scope] ?? {};
-  function adjust(key: FlexKey, minimum: number, usual: number) {
-    const next = { ...floors };
-    if (minimum >= usual) delete next[key];
-    else next[key] = minimum;
-    edit({ floorsByScenario: { ...floorsByScenario, [scope]: next } }, key);
+
+function AdjustmentRow({ row, update, remove, finish }: {
+  row: FlexDial; update: (amount: number) => void; remove: () => void; finish: () => void;
+}) {
+  const { key, label, usual, amount, freed } = row;
+  const Icon = icons[key] ?? (key.startsWith('child:') ? UserGroupIcon : CurrencyDollarIcon);
+  const [extent, setExtent] = useState(amount);
+  const max = Math.max(usual * 2, extent, amount, 100);
+  function change(next: number) {
+    if (next === amount) return;
+    setExtent(Math.max(extent, amount, next));
+    update(next);
   }
-  const savingCuts = result.dials.filter(d => d.key === 'retirement' || d.key === 'savings')
-    .reduce((total, d) => total + d.usual - d.minimum, 0);
-  return <section className="sheet lifestyle" onBlur={finish} aria-label="Lifestyle minimums">
-    <div className="line">
-      <h2>Lifestyle minimums</h2>
-      <button className="text-button" onClick={open}><PencilSquareIcon />Edit expenses</button>
+  return <div className="dial-row">
+    <div className="dial-label"><Icon /><div>{label}<small>{fmtCurrency(usual)}</small></div></div>
+    <Slider label={'Adjust ' + label.toLowerCase()} value={amount} max={max}
+      step={usual >= 1000 ? 50 : usual >= 250 ? 25 : usual >= 50 ? 5 : 1} finish={finish} change={change} />
+    <NumberField aria-label={label + ' monthly plan'} value={amount} onChange={change} prefix="$" />
+    <span className={freed > .005 ? 'gain' : freed < -.005 ? 'short' : 'kept'}>
+      {Math.abs(freed) < .005 ? '—' : (freed > 0 ? '+' : '−') + fmtGap(freed)}
+    </span>
+    <button className="remove-row" aria-label={'Remove ' + label + ' adjustment'} title="Remove and restore usual amount" onClick={remove}><XMarkIcon /></button>
+  </div>;
+}
+
+function ChooseExpenses({ result, onSave, close }: {
+  result: FlexResult; onSave: (keys: FlexKey[]) => void; close: () => void;
+}) {
+  const [selected, setSelected] = useState(() => new Set(result.dials.map(d => d.key)));
+  const groups = new Set(result.choices.map(d => d.group));
+  return <Dialog label="Choose expenses to adjust" className="settings-dialog" onClose={close}>
+    <div className="settings-surface">
+      <header className="dialog-heading">
+        <h2>Choose expenses to adjust</h2>
+        <button className="icon-button" aria-label="Close expense choices" onClick={close}><XMarkIcon /></button>
+      </header>
+      <div className="settings-body choice-body">
+        <p className="helper">Check the items you want to try changing. Unchecking an item restores its usual amount in this plan.</p>
+        {[...groups].map(group => <fieldset key={group}>
+          <legend>{group}</legend>
+          {result.choices.filter(d => d.group === group).map(row =>
+            <label key={row.key} className="choice">
+              <input type="checkbox" aria-label={row.label} checked={selected.has(row.key)} onChange={e => {
+                const next = new Set(selected);
+                if (e.target.checked) next.add(row.key);
+                else next.delete(row.key);
+                setSelected(next);
+              }} />
+              <span>{row.label}</span><span>{fmtCurrency(row.usual)}/mo</span>
+            </label>)}
+        </fieldset>)}
+        <p className="helper">Only active costs appear here. Use Edit usual expenses to add costs or change childcare arrangements.</p>
+      </div>
+      <footer className="settings-actions"><button className="button" onClick={close}>Cancel</button>
+        <button className="button primary" onClick={() => onSave([...selected])}>Apply choices</button>
+      </footer>
     </div>
-    <p className="helper">Set the least you’d keep each month at your what-if pay. Everything else stays at its usual amount.</p>
-    <div className="dial-head" aria-hidden="true"><span>Usual / mo</span><span>Keep</span><span>Cash freed</span></div>
-    {result.dials.map(d => {
-      const Icon = icons[d.key];
-      const change = (n: number) => adjust(d.key, n, d.usual);
-      return <div className="dial-row" key={scope + d.key}>
-        <div className="dial-label"><Icon /><div>{d.label}<small>{fmtCurrency(d.usual)}</small></div></div>
-        <Slider label={'Adjust ' + d.label.toLowerCase() + ' minimum'} value={d.minimum} max={d.usual}
-          step={d.usual >= 1000 ? 50 : d.usual >= 250 ? 25 : d.usual >= 50 ? 5 : 1} finish={finish} change={change} />
-        <NumberField aria-label={d.label + ' minimum'} value={d.minimum} onChange={change} prefix="$" max={d.usual} />
-        <span className={d.freed > 0 ? 'gain' : d.freed < 0 ? 'short' : 'kept'}>{d.minimum === d.usual ? 'Kept' : fmtSignedCurrency(d.freed)}</span>
-      </div>;
-    })}
-    {savingCuts > .005 && <p className="note-warning">{fmtCurrency(savingCuts * 12)} less saved per year at these minimums. Cash freed reflects the change in taxes.</p>}
+  </Dialog>;
+}
+
+export function Lifestyle({ editor, result, open }: Props) {
+  const { workspace: { inputs, changesByScenario, visibleByScenario }, edit, finish } = editor;
+  const [choosing, setChoosing] = useState(false);
+  const scope = planScope(inputs);
+  const changes = changesByScenario[scope] ?? {};
+  const keys = result.dials.map(row => row.key);
+  function choose(visible: FlexKey[]) {
+    setChoosing(false);
+    if (keys.length === visible.length && keys.every((key, i) => key === visible[i])) return;
+    const next = { ...changes };
+    for (const key of keys) if (!visible.includes(key)) delete next[key];
+    edit({ visibleByScenario: { ...visibleByScenario, [scope]: visible }, changesByScenario: { ...changesByScenario, [scope]: next } });
+  }
+  function adjust(row: FlexDial, amount: number) {
+    const next = { ...changes };
+    if (amount === row.usual) delete next[row.key];
+    else next[row.key] = amount;
+    edit({ changesByScenario: { ...changesByScenario, [scope]: next } }, row.key);
+  }
+  const savingChange = result.savingChange;
+  return <section className="sheet lifestyle" onBlur={finish} aria-label="Spending and savings">
+    <div className="line">
+      <h2>Spending & savings</h2>
+      <button className="text-button" onClick={() => setChoosing(true)}><PlusIcon />Choose items</button>
+    </div>
+    <p className="helper">Customize these shortcuts for {activePlanLabel(inputs)}. Changes apply only to your what-if budget. A + means more cash left each month.</p>
+    {keys.length > 0 && <div className="dial-head" aria-hidden="true"><span>Usual / mo</span><span>Plan</span><span>Impact</span></div>}
+    {result.dials.map(row => <AdjustmentRow key={scope + row.key} row={row} finish={finish}
+      update={amount => adjust(row, amount)} remove={() => choose(keys.filter(key => key !== row.key))} />)}
     <div className="line lifestyle-foot">
-      <span>{activePlanLabel(inputs)} · {fmtCurrency(inputs.living_expenses_monthly)}/mo living</span>
-      <button className="text-button" disabled={!Object.keys(floors).length}
-        onClick={() => edit({ floorsByScenario: { ...floorsByScenario, [scope]: {} } })}>
-        <ArrowUturnLeftIcon />Keep all
+      <button className="text-button" onClick={open}><PencilSquareIcon />Edit usual expenses</button>
+      <button className="text-button" disabled={!result.changesCount}
+        onClick={() => edit({ changesByScenario: { ...changesByScenario, [scope]: {} } })}>
+        <ArrowUturnLeftIcon />Reset changes
       </button>
     </div>
+    {result.changesCount > 0 && <div className="line changes-total">Change in money left
+      <strong className={result.available < 0 ? 'short' : 'fits'}>{fmtSignedCurrency(result.available)}/mo</strong></div>}
+    {Math.abs(savingChange) > .005 && <p className="note-warning">{fmtCurrency(Math.abs(savingChange) * 12)} {savingChange < 0 ? 'less' : 'more'} saved per year. Cash impact includes the change in taxes.</p>}
+    {choosing && <ChooseExpenses result={result} close={() => setChoosing(false)} onSave={choose} />}
   </section>;
 }

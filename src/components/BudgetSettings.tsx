@@ -9,6 +9,7 @@ import { fmtCurrency } from './shared/formatters.ts';
 
 interface Props {
   inputs: ScenarioInputs;
+  example: boolean;
   onSave: (next: ScenarioInputs) => void;
   onClose: () => void;
   onReset: () => void;
@@ -17,7 +18,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field-label"><span>{label}</span>{children}</label>;
 }
 
-export function BudgetSettings({ inputs, onClose, onSave, onReset }: Props) {
+export function BudgetSettings({ inputs, example, onClose, onSave, onReset }: Props) {
   const [draft, setDraft] = useState(inputs);
   const [reset, setReset] = useState(false);
   const set = (fields: Partial<ScenarioInputs>) => setDraft(old => ({ ...old, ...fields }));
@@ -31,6 +32,7 @@ export function BudgetSettings({ inputs, onClose, onSave, onReset }: Props) {
     <div className="settings-surface">
       <header className="dialog-heading"><h2>Budget settings</h2><button className="icon-button" aria-label="Close budget settings" onClick={onClose}><XMarkIcon /></button></header>
       <div className="settings-body">
+        {example && <p className="sample-help">This budget starts with sample amounts. Enter your usual pay, savings and mortgage terms here. Review living costs under Edit usual expenses.</p>}
         <fieldset>
           <legend>Usual annual pay</legend>
           <div className="fields">
@@ -46,7 +48,7 @@ export function BudgetSettings({ inputs, onClose, onSave, onReset }: Props) {
             <Field label="After-tax savings"><NumberField prefix="$" value={draft.after_tax_retirement_monthly} onChange={v => set({ after_tax_retirement_monthly: v })} /></Field>
             {manual && <Field label="Living costs"><NumberField prefix="$" value={draft.living_expenses_monthly} onChange={v => set({ living_expenses_monthly: v })} /></Field>}
           </div>
-          <p className="field-help">Exclude savings already in living expenses. {manual ? 'Edit expenses to set up separate family plans.' : <>Use Edit expenses to change {activePlanLabel(draft)} costs ({fmtCurrency(draft.living_expenses_monthly)}/mo).</>}</p>
+          <p className="field-help">Exclude savings already in living expenses. {manual ? 'Use Edit usual expenses to set up separate family plans.' : <>Use Edit usual expenses to change {activePlanLabel(draft)} costs ({fmtCurrency(draft.living_expenses_monthly)}/mo).</>}</p>
         </fieldset>
         <fieldset>
           <legend>Home & mortgage</legend>
@@ -77,7 +79,7 @@ export function BudgetSettings({ inputs, onClose, onSave, onReset }: Props) {
             <label className="check-label"><input type="checkbox" aria-label={`Earner ${i} WA Cares exempt`} checked={draft[`earner${i}_wa_cares_exempt`]} onChange={e => set({ [`earner${i}_wa_cares_exempt`]: e.target.checked })} />WA Cares exempt</label>
           </div>)}</div>}
         </details>
-        {reset ? <div className="notice"><p>Replace this budget and its lifestyle minimums with the examples?</p><div className="button-row"><button className="button small" onClick={onReset}>Use examples</button><button className="text-button" onClick={() => setReset(false)}>Keep budget</button></div></div>
+        {reset ? <div className="notice"><p>Replace this budget and its spending changes with the examples?</p><div className="button-row"><button className="button small" onClick={onReset}>Use examples</button><button className="text-button" onClick={() => setReset(false)}>Keep budget</button></div></div>
           : <button className="text-button reset-link" onClick={() => setReset(true)}>Reset to examples</button>}
       </div>
       <footer className="settings-actions"><button className="button" onClick={onClose}>Cancel</button><button className="button primary" onClick={() => onSave(draft)}>Save settings</button></footer>

@@ -16,7 +16,7 @@ const usual: ScenarioInputs = {
   pre_tax_retirement_monthly: 3_000, after_tax_retirement_monthly: 1_000,
   expense_builder: undefined, living_expenses_monthly: 9_950,
 };
-const change: FlexPlan = { pay: { 1: 200_000, 2: 200_000 }, floors: { living: 8_950 } };
+const change: FlexPlan = { pay: { 1: 200_000, 2: 200_000 }, changes: { living: 8_950 } };
 let host: HTMLDivElement;
 let root: Root;
 
@@ -165,15 +165,15 @@ it('reconciles all three cash flows and shows upfront amounts without requiring 
     const labels = Array.from(host.querySelectorAll('tbody th'));
     return Array.from(labels.find(th => th.textContent === name)!.parentElement!.querySelectorAll('td'), td => td.textContent);
   }
-  expect(host.textContent).toContain('What-if pay');
-  expect(host.querySelector('thead th:nth-child(3)')?.textContent).toBe('What-if');
+  expect(host.textContent).toContain('New pay');
+  expect(host.querySelector('thead th:nth-child(3)')?.textContent).toBe('New pay');
   expect(line('Money left')).toEqual(['+$2,577', '−$468', '+$532']);
   expect(line('Vs. cushion')).toEqual(['+$2,077', '−$968', '+$32']);
   expect(line('Housing')).toEqual(['-$11,505', '-$11,505', '-$11,505']);
   expect(host.textContent).toContain('$412,500');
   expect(host.textContent).toContain('$33,000');
   expect(host.querySelector('button, input')).toBeNull();
-  render(usual, { ...change, floors: { ...change.floors, retirement: 2_500 } });
+  render(usual, { ...change, changes: { ...change.changes, retirement: 2_500 } });
   expect(line('Money left')).toEqual(['+$2,577', '−$468', '+$912']);
   expect(line('Pre-tax retirement')).toEqual(['-$3,000', '-$3,000', '-$2,500']);
   expect(line('Federal income tax')[2]).not.toBe(line('Federal income tax')[1]);
